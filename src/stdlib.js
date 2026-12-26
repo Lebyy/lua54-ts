@@ -514,6 +514,7 @@ export function installStdlib(vm) {
   installMathLibrary(vm);
   installSelect(vm);
   installCoroutineLibrary(vm);
+  installUtf8AndOs(vm);
 }
 
 /* ----------------------------------------------------------- math lib */
@@ -626,4 +627,295 @@ export function installSelect(vm) {
     if (n > 0) return multi(...rest.slice(n - 1));
     return multi(...rest.slice(rest.length + n));
   }));
+}
+
+/* ----------------------------------------------------------- utf8 lib */
+
+// Lua's utf8.* works on UTF-8 bytes. JS strings are UTF-16, so we encode to
+// a byte array, walk it, and map byte offsets back to JS string indices.
+// JS strings are UTF-16, so a lone surrogate is the only way a string can hold
+// something that is not valid UTF-8. Encode it as a bare continuation byte so
+// the byte walker reports "invalid UTF-8 code" at that position (Lua's error).
+function utf8Encode(s) {
+  const out = [];
+  for (let i = 0; i < s.length; i += 1) {
+    const cu = s.charCodeAt(i);
+    if (cu >= 0xd800 && cu <= 0xdbff) {
+      const next = s.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        const cp = 0x10000 + ((cu - 0xd800) << 10) + (next - 0xdc00);
+        out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+        i += 1;
+        continue;
+      }
+      out.push(0x80); // lone high surrogate: invalid on its own
+      continue;
+    }
+    if (cu >= 0xdc00 && cu <= 0xdfff) { out.push(0x80); continue; }
+    if (cu < 0x80) out.push(cu);
+    else if (cu < 0x800) out.push(0xc0 | (cu >> 6), 0x80 | (cu & 0x3f));
+    else out.push(0xe0 | (cu >> 12), 0x80 | ((cu >> 6) & 0x3f), 0x80 | (cu & 0x3f));
+  }
+  return Uint8Array.from(out);
+}
+
+// decode one UTF-8 sequence at byte offset i: { cp, size } or null if invalid
+function utf8Seq(bytes, i) {
+  const b0 = bytes[i];
+  if (b0 === undefined) return null;
+  if (b0 < 0x80) return { cp: b0, size: 1 };
+  if (b0 >= 0xc2 && b0 <= 0xdf) {
+    const b1 = bytes[i + 1];
+    if (b1 === undefined || (b1 & 0xc0) !== 0x80) return null;
+    return { cp: ((b0 & 0x1f) << 6) | (b1 & 0x3f), size: 2 };
+  }
+  if (b0 >= 0xe0 && b0 <= 0xef) {
+    const b1 = bytes[i + 1]; const b2 = bytes[i + 2];
+    if (b1 === undefined || b2 === undefined || (b1 & 0xc0) !== 0x80 || (b2 & 0xc0) !== 0x80) return null;
+    if (b0 === 0xe0 && b1 < 0xa0) return null;      // overlong
+    if (b0 === 0xed && b1 >= 0xa0) return null;      // surrogate
+    return { cp: ((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f), size: 3 };
+  }
+  if (b0 >= 0xf0 && b0 <= 0xf4) {
+    const b1 = bytes[i + 1]; const b2 = bytes[i + 2]; const b3 = bytes[i + 3];
+    if (b1 === undefined || b2 === undefined || b3 === undefined) return null;
+    if ((b1 & 0xc0) !== 0x80 || (b2 & 0xc0) !== 0x80 || (b3 & 0xc0) !== 0x80) return null;
+    if (b0 === 0xf0 && b1 < 0x90) return null;      // overlong
+    if (b0 === 0xf4 && b1 >= 0x90) return null;      // > U+10FFFF
+    return { cp: ((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f), size: 4 };
+  }
+  return null;
+}
+
+// byte offset -> JS string index (byte offsets are UTF-8)
+function byteToCharIndex(s, byteOff) {
+  let bytes = 0;
+  let i = 0;
+  while (i < s.length && bytes < byteOff) {
+    const cp = s.codePointAt(i);
+    bytes += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+    i += cp > 0xffff ? 2 : 1;
+  }
+  return i;
+}
+
+export function installUtf8Library(vm) {
+  const lib = new LuaTable();
+  const def = (name, fn) => lib.entries.set(name, new LuaNative(name, fn));
+  const invalid = (pos) => new LuaRuntimeError(`invalid UTF-8 code at position ${pos}`);
+
+  def('len', (self, args) => {
+    const s = checkString(args, 0, 'len');
+    const bytes = utf8Encode(s);
+    const len = bytes.length;
+    let i = checkInt(args, 1, 'len', 1);
+    let j = checkInt(args, 2, 'len', -1);
+    let from = i < 0 ? len + i + 1 : i;
+    let to = j < 0 ? len + j + 1 : j;
+    if (from < 1) from = 1;
+    if (to > len) to = len;
+    let count = 0;
+    let pos = from - 1;
+    while (pos < to) {
+      const seq = utf8Seq(bytes, pos);
+      if (!seq || pos + seq.size > to) return multi(null, BigInt(pos + 1));
+      pos += seq.size;
+      count += 1;
+    }
+    return BigInt(count);
+  });
+
+  def('char', (self, args) => {
+    const cps = [];
+    for (let i = 0; i < args.length; i += 1) {
+      const n = checkInt(args, i, 'char');
+      if (n < 0 || n > 0x10ffff) throw argError(i + 1, 'char', 'value out of range');
+      if (n >= 0xd800 && n <= 0xdfff) throw argError(i + 1, 'char', 'value out of range');
+      cps.push(n);
+    }
+    let out = '';
+    for (const cp of cps) out += String.fromCodePoint(cp);
+    return out;
+  });
+
+  def('codepoint', (self, args) => {
+    const s = checkString(args, 0, 'codepoint');
+    const bytes = utf8Encode(s);
+    const len = bytes.length;
+    let i = checkInt(args, 1, 'codepoint', 1);
+    let j = checkInt(args, 2, 'codepoint', i);
+    let from = i < 0 ? len + i + 1 : i;
+    let to = j < 0 ? len + j + 1 : j;
+    if (from < 1) from = 1;
+    if (to > len) to = len;
+    if (from > to) return multi();
+    const out = [];
+    let pos = from - 1;
+    while (pos < to) {
+      const seq = utf8Seq(bytes, pos);
+      if (!seq) throw invalid(pos + 1);
+      out.push(BigInt(seq.cp));
+      pos += seq.size;
+    }
+    if (out.length === 1) return out[0];
+    return multi(...out);
+  });
+
+  def('codes', (self, args) => {
+    const s = checkString(args, 0, 'codes');
+    const bytes = utf8Encode(s);
+    // iterator(state, control): state is the string, control is the last
+    // returned 1-based byte position (or nil to start).
+    const iter = new LuaNative('codes_iter', (vm2, a) => {
+      const str = checkString(a, 0, 'codes');
+      const prev = a[1];
+      const buf = utf8Encode(str);
+      let pos;
+      if (prev === undefined || prev === null) {
+        pos = 0;
+      } else {
+        const prevPos = Number(prev) - 1;
+        const seqPrev = utf8Seq(buf, prevPos);
+        if (!seqPrev) throw invalid(prevPos + 1);
+        pos = prevPos + seqPrev.size;
+      }
+      if (pos >= buf.length) return multi();
+      const seq = utf8Seq(buf, pos);
+      if (!seq) throw invalid(pos + 1);
+      return multi(BigInt(pos + 1), BigInt(seq.cp));
+    });
+    return multi(iter, s, null);
+  });
+
+  def('offset', (self, args) => {
+    const s = checkString(args, 0, 'offset');
+    const bytes = utf8Encode(s);
+    const len = bytes.length;
+    const n = checkInt(args, 1, 'offset');
+    if (n === 0) throw argError(2, 'offset', 'position out of range');
+    // start byte (1-based); default 1 for n > 0, len+1 for n < 0
+    let start;
+    if (args[2] === undefined || args[2] === null) {
+      start = n > 0 ? 1 : len + 1;
+    } else {
+      let i = checkInt(args, 2, 'offset');
+      start = i < 0 ? len + i + 1 : i;
+      if (start < 1 || start > len + 1) throw argError(3, 'offset', 'position out of range');
+    }
+    if (n > 0) {
+      let pos = start - 1;
+      // if start points at a continuation byte, move to its character start
+      while (pos > 0 && (bytes[pos] & 0xc0) === 0x80) pos -= 1;
+      for (let k = 1; k < n; k += 1) {
+        if (pos >= len) return null;
+        const seq = utf8Seq(bytes, pos);
+        if (!seq) throw invalid(pos + 1);
+        pos += seq.size;
+      }
+      if (pos >= len) return null;
+      return BigInt(pos + 1);
+    }
+    // n < 0: move back |n| characters from the character starting at start-1
+    let pos = start - 1;
+    while (pos > 0 && (bytes[pos] & 0xc0) === 0x80) pos -= 1;
+    for (let k = 0; k < -n; k += 1) {
+      if (pos <= 0) return null;
+      pos -= 1;
+      while (pos > 0 && (bytes[pos] & 0xc0) === 0x80) pos -= 1;
+    }
+    return BigInt(pos + 1);
+  });
+
+  def('charpattern', () => '[\0-\x7F\xC2-\xFD][\x80-\xBF]*');
+
+  vm.globals.entries.set('utf8', lib);
+  return lib;
+}
+
+/* ------------------------------------------------------------- os lib */
+
+export function installOsLibrary(vm) {
+  const lib = new LuaTable();
+  const def = (name, fn) => lib.entries.set(name, new LuaNative(name, fn));
+
+  def('time', (self, args) => {
+    const t = args[0];
+    if (t === undefined || t === null) return BigInt(Math.floor(Date.now() / 1000));
+    if (!(t instanceof LuaTable)) throw argError(1, 'time', 'table expected');
+    const get = (k, d) => {
+      const v = t.entries.get(k);
+      return v === undefined || v === null ? d : Number(v);
+    };
+    const year = get('year', 1970);
+    const month = get('month', 1);
+    const day = get('day', 1);
+    const hour = get('hour', 12);
+    const min = get('min', 0);
+    const sec = get('sec', 0);
+    const d = new Date(year, month - 1, day, hour, min, sec);
+    return BigInt(Math.floor(d.getTime() / 1000));
+  });
+
+  def('clock', (self) => {
+    const t = process.hrtime.bigint();
+    return Number(t) / 1e9;
+  });
+
+  def('date', (self, args) => {
+    const fmt = args[0] === undefined || args[0] === null ? '%c' : checkString(args, 0, 'date');
+    const time = args[1] === undefined || args[1] === null ? Math.floor(Date.now() / 1000) : Number(checkNumber(args, 1, 'date'));
+    if (fmt.startsWith('!')) {
+      // UTC formatting is not implemented beyond the basics; treat ! as local
+    }
+    const f = fmt.startsWith('!') ? fmt.slice(1) : fmt;
+    const d = new Date(time * 1000);
+    const p2 = (n) => String(n).padStart(2, '0');
+    if (f === '*t') {
+      const t = new LuaTable();
+      t.entries.set('year', BigInt(d.getFullYear()));
+      t.entries.set('month', BigInt(d.getMonth() + 1));
+      t.entries.set('day', BigInt(d.getDate()));
+      t.entries.set('hour', BigInt(d.getHours()));
+      t.entries.set('min', BigInt(d.getMinutes()));
+      t.entries.set('sec', BigInt(d.getSeconds()));
+      t.entries.set('wday', BigInt(d.getDay() + 1));
+      t.entries.set('yday', BigInt(Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 86400000)));
+      t.entries.set('isdst', false);
+      return t;
+    }
+    const map = {
+      Y: String(d.getFullYear()),
+      y: p2(d.getFullYear() % 100),
+      m: p2(d.getMonth() + 1),
+      d: p2(d.getDate()),
+      H: p2(d.getHours()),
+      M: p2(d.getMinutes()),
+      S: p2(d.getSeconds()),
+      c: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`,
+      x: `${p2(d.getMonth() + 1)}/${p2(d.getDate())}/${p2(d.getFullYear() % 100)}`,
+      X: `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`,
+      a: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()],
+      b: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()],
+      j: String(Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 86400000)).padStart(3, '0'),
+      p: d.getHours() < 12 ? 'AM' : 'PM',
+      '%': '%',
+    };
+    return f.replace(/%([A-Za-z%])/g, (m, c) => (map[c] !== undefined ? map[c] : m));
+  });
+
+  def('getenv', (self, args) => {
+    const name = checkString(args, 0, 'getenv');
+    const v = process.env[name];
+    return v === undefined ? null : v;
+  });
+
+  def('difftime', (self, args) => Number(checkNumber(args, 0, 'difftime')) - Number(checkNumber(args, 1, 'difftime')));
+
+  vm.globals.entries.set('os', lib);
+  return lib;
+}
+
+export function installUtf8AndOs(vm) {
+  installUtf8Library(vm);
+  installOsLibrary(vm);
 }

@@ -18,6 +18,7 @@ seen = { calls = calls, total = total }
 return total
 `;
 
+const os_getenv = (n) => process.env[n];
 const rule = (title) => console.log(`\n── ${title} ${'─'.repeat(Math.max(0, 58 - title.length))}`);
 
 const vm = createVM(source, { name: 'demo.lua', maxHistory: 4000 });
@@ -152,3 +153,16 @@ const s6 = createVM(`
 s6.run();
 console.log(`odd sum 1..6   : ${s6.results[0]}`);
 console.log(`backward loop  : ${s6.results[1]}`);
+
+rule('slice #7 — utf8 and a small os subset');
+const s7 = createVM(`
+  local text = "héllo 😀"
+  local count = utf8.len(text)
+  local first, second = utf8.codepoint(text, 1, 2)
+  local d = os.date("*t", os.time({ year = 2026, month = 12, day = 26, hour = 12, min = 0, sec = 0 }))
+  return string.format("%d chars, first=%d second=%d, date=%d-%02d-%02d",
+    count, first, second, d.year, d.month, d.day)
+`);
+s7.run();
+console.log(`utf8+os        : ${s7.results[0]}`);
+console.log(`os.getenv      : HOME is ${os_getenv('HOME') ? 'set' : 'unset'} (host env)`);

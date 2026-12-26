@@ -137,6 +137,15 @@ export function tokenize(source) {
             i += 3;
             continue;
           }
+          if (esc === 'u') {
+            const m = /^\{([0-9a-fA-F]+)\}/.exec(source.slice(i + 1));
+            if (!m) throw new LuaSyntaxError('hexadecimal digit expected', line);
+            const cp = parseInt(m[1], 16);
+            if (cp > 0x7fffffff) throw new LuaSyntaxError('UTF-8 value too large', line);
+            out += String.fromCodePoint(cp);
+            i += 1 + m[0].length;
+            continue;
+          }
           if (isDigit(esc)) {
             const digits = /^\d{1,3}/.exec(source.slice(i))[0];
             const code = Number(digits);
