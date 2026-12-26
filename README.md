@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-130_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-146_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_8-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_9-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -88,6 +88,10 @@ os.getenv      : HOME is set (host env)
 io.write       : "written by io.write\n"
 io.read/line   : stdin line
 debug.getinfo  : main   traceback ok: true
+
+── slice #9 — full string.format and a stable O(n log n) table.sort
+format         : widget    12.50   +7 0xff
+stable sort    : 0:3 0:6 0:9 0:12 1:1 1:4 1:7 1:10 2:2 2:5 2:8 2:11
 ``` Running forward again produces the same result because the restored state **is** the real state.
 
 ## 🚀 Run it
@@ -95,7 +99,7 @@ debug.getinfo  : main   traceback ok: true
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 130 tests (node --test)
+npm test             # 146 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -142,7 +146,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 
 ## 📋 Scope and limits
 
-**Supported (slice #8 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #9 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -157,16 +161,16 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 - **`os` subset**: `os.time` (no args or a date table), `os.clock`, `os.date` (`%Y %y %m %d %H %M %S %j %a %b %p %%`, `*t` table, `!` prefix ignored), `os.getenv`, `os.difftime`.
 - **`io` subset**: `io.write` (to the VM's output buffer), `io.read` from a provided stdin buffer (`createVM(src, { stdin })`; `"l"`, `"L"`, `"a"`, `"n"`, or a byte count), `io.open` + `:read`/`:write`/`:close`/`:lines`/`:flush` on real files, `io.lines(path)`, `io.stdout`; a failed `io.open` returns `nil, message`.
 - **`debug` subset**: `debug.traceback([msg])` returns a string with the frames; `debug.getinfo(level)` / `debug.getinfo(fn)` returns `source`, `short_src`, `what`, `name`, `currentline`, `linedefined`, `lastlinedefined`, `func`.
-- `string` library: `len`, `sub`, `upper`, `lower`, `rep`, `reverse`, `byte`, `char`, `format` (`%d %i %u %o %x %X %c %s %q %f %e %g` with width/flags/precision), `find` (pattern or plain), `match`, `gmatch`, `gsub` (string/table/function replacement, `%0`–`%9`, max count), plus method syntax `("abc"):upper()`.
+- `string` library: `len`, `sub`, `upper`, `lower`, `rep`, `reverse`, `byte`, `char`, `format` (full specifier set `%d %i %u %o %x %X %f %F %e %E %g %G %a %A %c %s %q %%` with width, precision and flags `- + space # 0`), `find` (pattern or plain), `match`, `gmatch`, `gsub` (string/table/function replacement, `%0`–`%9`, max count), plus method syntax `("abc"):upper()`.
 - **Lua patterns**: classes `%a %c %d %g %l %p %s %u %w %x %z` and uppercase complements, sets `[...]` / `[^...]` with ranges, quantifiers `* + - ?`, anchors `^`/`$`, captures incl. position captures `()`, back-references `%1`–`%9`, `%bxy`, `%f[set]`.
-- `table` library: `insert`, `remove`, `concat`, `sort` (default or comparator), `unpack`.
+- `table` library: `insert`, `remove`, `concat`, `sort` (stable O(n log n) merge sort, default order or a comparator; an inconsistent comparator raises `invalid order function for sorting`), `unpack`.
 
 **Not yet implemented (honest gaps):**
 
 - `os`/`io`/`debug` are subsets: no `os.remove`/`os.rename`/`os.execute`/`os.exit`/`os.tmpname`, no `io.popen`/`io.tmpfile`/binary modes beyond `b` being accepted, no `debug.sethook`/`getlocal`/`setlocal`/`upvalueid`. `os.date` is local-time only and the `!` (UTC) prefix is accepted but not honoured. `string.*` positions are UTF-16 code units while `utf8.*` positions are UTF-8 bytes — mixing them needs care.
-- Standard libraries: **no** `os`, `io`, `debug`. `string.format` covers the common conversions, not the full C set. `math.random` is a deterministic xorshift32 (not the C rand sequence), so seeded numbers differ from PUC Lua. Pattern matching is a hand-written engine: it follows Lua 5.4 semantics on the tested cases, but pathological patterns can backtrack slowly and `%f`/`%b` edge cases are only lightly covered.
-- String indexing follows JS UTF-16 code units (so a non-BMP character counts as 2); `char` accepts 0–255. `string.format` supports the common conversions above, not the full C set; `%q` is Lua-ish, not byte-identical.
-- `pairs` iterates in insertion order (deterministic, unlike PUC Lua's arbitrary order); `table.sort` is a stable insertion sort — correct but O(n²) on large tables.
+- `string.format` implements the full specifier set above with width/precision/flags, but `%g`/`%a` edge cases follow JS arithmetic and are not guaranteed byte-identical to glibc for every value. `math.random` is a deterministic xorshift32 (not the C rand sequence), so seeded numbers differ from PUC Lua. Pattern matching is a hand-written engine: it follows Lua 5.4 semantics on the tested cases, but pathological patterns can backtrack slowly and `%f`/`%b` edge cases are only lightly covered.
+- String indexing follows JS UTF-16 code units (so a non-BMP character counts as 2); `char` accepts 0–255. `%q` output is Lua-readable but not guaranteed byte-identical to PUC Lua (e.g. float formatting).
+- `pairs` iterates in insertion order (deterministic, unlike PUC Lua's arbitrary order). `table.sort` is a stable merge sort; an inconsistent comparator is detected via a both-orders check and a final sortedness pass, so the classic bad comparators raise, though the detection point can differ from PUC Lua.
 - No `__eq`/`__lt`/`__le`/`__add`-style arithmetic metamethods (metatables cover indexing/call/tostring only); no `__gc`, weak tables, or GC (host GC handles memory).
 - Float formatting follows JS shortest round-trip (`3.0` prints `3`); error messages are clear but **not byte-identical** to PUC Lua; `tostring(table)` is `"table"`.
 - `rewind` restores VM state, not host I/O: `vm.output` already printed is kept; `print` side effects are not undone.
@@ -176,7 +180,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 ## 🧨 Tests
 
 ```sh
-npm test          # 130 tests, node:test, zero dependencies
+npm test          # 146 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -192,12 +196,14 @@ npm test          # 130 tests, node:test, zero dependencies
 - `test/goto.test.js` — backward/forward jumps, `goto continue` in numeric and generic loops, jumps across nested blocks, out of loops, `goto` inside functions, duplicate/missing labels, "jumps into the scope of local" errors, break+goto in one loop, rewind safety.
 - `test/utf8.test.js` — `utf8.len` (ranges, invalid bytes), `char`, `codepoint`, `codes`, `offset` (forward/backward/relative), `os.time`/`os.clock`/`os.date`/`os.getenv`/`os.difftime`, rewind with utf8.
 - `test/io.test.js` — `io.write` into the output buffer, `io.read` formats from a stdin buffer, `io.open` write/close/read round-trip on a temp file, `:lines`, `io.lines`, closed-file errors, missing-file errors, `debug.traceback`/`getinfo` (levels, functions, C functions, named chunk), rewind with io/debug.
+- `test/format.test.js` — `%d`/`%i` width/zero-pad/sign/precision, `%u`/`%o`/`%x`/`%X` unsigned 64-bit and `#`, `%f` precision/width/alt, `%e`/`%E` two-digit exponent, `%g`/`%G` trimming, `%a`/`%A` hex float, `%c`/`%s`/`%q`, inf/nan, format errors (bad specifier, missing arg, non-integer for `%d`).
+- `test/sort.test.js` — default and comparator sorts, stability with 20 equal-key items, 200-item scrambled and reversed inputs, invalid order function errors, incomparable types, rewind.
 
 CI runs on Node **20** and **22** and also executes the demo — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ## 🗺️ Next slices
 
-- Breakpoints/watchpoints on top of `step()`/`inspect()` and a `vm.trace()` ring buffer; `debug.sethook`; `io.popen`.
+- Breakpoints/watchpoints on top of `step()`/`inspect()` and a `vm.trace()` ring buffer; `debug.sethook`; `io.popen`; a pass-rate against the official Lua test suite.
 - Breakpoints/watchpoints on top of `step()`/`inspect()`, and a `vm.trace()` ring buffer.
 - Run a subset of the official Lua test suite and publish a real pass-rate instead of "subset".
 

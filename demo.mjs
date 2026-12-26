@@ -179,3 +179,17 @@ s8.run();
 console.log(`io.write       : ${JSON.stringify(s8.output.join(''))}`);
 console.log(`io.read/line   : ${s8.results[0]}`);
 console.log(`debug.getinfo  : ${s8.results[1]}   traceback ok: ${s8.results[2]}`);
+
+rule('slice #9 — full string.format and a stable O(n log n) table.sort');
+const s9 = createVM(`
+  local row = string.format("%-8s %6.2f %+4d %#x", "widget", 12.5, 7, 255)
+  local t = {}
+  for i = 1, 12 do t[i] = { k = i % 3, i = i } end
+  table.sort(t, function(a, b) return a.k < b.k end)
+  local order = {}
+  for _, v in ipairs(t) do order[#order + 1] = tostring(v.k) .. ":" .. tostring(v.i) end
+  return row, table.concat(order, " ")
+`);
+s9.run();
+console.log(`format         : ${s9.results[0]}`);
+console.log(`stable sort    : ${s9.results[1]}`);

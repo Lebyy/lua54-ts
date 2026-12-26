@@ -131,70 +131,111 @@ export function installStringLibrary(vm) {
       const ch = fmt[i];
       if (ch !== '%') { out += ch; i += 1; continue; }
       if (fmt[i + 1] === '%') { out += '%'; i += 2; continue; }
-      const m = /^%([-+ #0]*)(\d*)(?:\.(\d+))?([diouxXeEfgGqsc])/.exec(fmt.slice(i));
+      const m = /^%([-+ #0]*)(\d*)(?:\.(\d+))?([diouxXeEfFgGaAqsc])/.exec(fmt.slice(i));
       if (!m) throw new LuaRuntimeError(`invalid conversion in 'format' at '%${fmt.slice(i + 1, i + 2)}'`);
-      const [, flags, width, precision, conv] = m;
+      const [, flags, widthText, precisionText, conv] = m;
+      const width = widthText ? Number(widthText) : 0;
+      const precision = precisionText === undefined ? undefined : Number(precisionText);
       const v = args[argi];
       argi += 1;
       i += m[0].length;
+
+      const num = () => {
+        if (typeof v === 'bigint' || typeof v === 'number') return v;
+        if (typeof v === 'string') {
+          const n = Number(v);
+          if (!Number.isNaN(n)) return n;
+        }
+        throw argError(argi, 'format', `number expected, got ${luaType(v)}`);
+      };
+      const int64 = () => {
+        const n = num();
+        if (typeof n === 'bigint') return n;
+        if (Number.isInteger(n)) return BigInt(n);
+        throw argError(argi, 'format', 'number has no integer representation');
+      };
+
       switch (conv) {
         case 'd': case 'i': {
-          const n = checkNumber([v], 0, 'format');
-          let text = typeof n === 'bigint' ? n.toString() : String(Math.trunc(Number(n)));
-          if (precision !== undefined) text = text.padStart(Number(precision), '0');
-          const zero = flags.includes('0') && !flags.includes('-');
-          if (zero && width && text.length < Number(width)) {
-            const sign = text.startsWith('-') ? '-' : '';
-            const digits = sign ? text.slice(1) : text;
-            const fill = Number(width) - text.length;
-            out += sign + digits.padStart(digits.length + fill, '0');
-          } else {
-            out += pad(text, flags, width);
+          let text = int64().toString();
+          let sign = '';
+          if (text.startsWith('-')) { sign = '-'; text = text.slice(1); }
+          else if (flags.includes('+')) sign = '+';
+          else if (flags.includes(' ')) sign = ' ';
+          if (precision !== undefined) {
+            if (precision === 0 && text === '0') text = '';
+            text = text.padStart(precision, '0');
           }
+          out += padNumber(sign, text, flags, width);
           break;
         }
         case 'u': {
-          const n = checkNumber([v], 0, 'format');
-          out += pad(String(BigInt.asUintN(64, BigInt(n))), flags, width);
+          const text = BigInt.asUintN(64, int64()).toString();
+          out += padNumber('', precision !== undefined ? text.padStart(precision, '0') : text, flags, width);
           break;
         }
         case 'o': {
-          const n = checkNumber([v], 0, 'format');
-          out += pad((n < 0 ? BigInt.asUintN(64, BigInt(n)) : BigInt(n)).toString(8), flags, width);
+          let text = BigInt.asUintN(64, int64()).toString(8);
+          if (precision !== undefined) text = text.padStart(precision, '0');
+          if (flags.includes('#') && text !== '0' && !text.startsWith('0')) text = '0' + text;
+          out += padNumber('', text, flags, width);
           break;
         }
         case 'x': case 'X': {
-          const n = checkNumber([v], 0, 'format');
-          let text = (n < 0 ? BigInt.asUintN(64, BigInt(n)) : BigInt(n)).toString(16);
+          let text = BigInt.asUintN(64, int64()).toString(16);
           if (conv === 'X') text = text.toUpperCase();
-          if (flags.includes('#')) text = (conv === 'X' ? '0X' : '0x') + text;
-          out += pad(text, flags, width);
+          if (precision !== undefined) text = text.padStart(precision, '0');
+          let prefix = '';
+          if (flags.includes('#') && text !== '0') prefix = conv === 'X' ? '0X' : '0x';
+          out += padNumber(prefix, text, flags, width);
           break;
         }
         case 'c': {
-          const n = checkInt([v], 0, 'format');
-          out += String.fromCharCode(n);
+          const n = int64();
+          out += padNumber('', String.fromCharCode(Number(BigInt.asUintN(8, n))), flags, width);
           break;
         }
         case 's': {
           let text = v === null || v === undefined ? 'nil' : vm.tostring(v);
-          if (precision !== undefined) text = text.slice(0, Number(precision));
+          if (precision !== undefined) text = text.slice(0, precision);
           out += pad(text, flags, width);
           break;
         }
         case 'q': {
-          const text = v === null || v === undefined ? 'nil' : typeof v === 'string' ? quote(v) : vm.tostring(v);
-          out += text;
+          out += formatQ(v, vm);
           break;
         }
         default: {
-          let num = Number(checkNumber([v], 0, 'format'));
-          if (conv === 'e' || conv === 'E' || conv === 'g' || conv === 'G') {
-            let text = num.toExponential(Number(precision ?? 6));
-            if (conv === 'g' || conv === 'G') text = String(Number(num.toPrecision(Number(precision ?? 6))));
-            out += pad(conv === 'E' || conv === 'G' ? text.toUpperCase() : text, flags, width);
+          // %f %F %e %E %g %G %a %A
+          const n = num();
+          const isFloat = typeof n === 'number';
+          const x = isFloat ? n : Number(n);
+          const sign = x < 0 || Object.is(x, -0) ? '-' : (flags.includes('+') ? '+' : (flags.includes(' ') ? ' ' : ''));
+          const ax = Math.abs(x);
+          const prec = precision === undefined ? 6 : precision;
+          let body;
+          if (conv === 'f' || conv === 'F') {
+            body = isFinite(ax) ? ax.toFixed(prec) : (isNaN(ax) ? 'nan' : 'inf');
+            if (flags.includes('#') && !body.includes('.') && isFinite(ax)) body += '.';
+          } else if (conv === 'e' || conv === 'E') {
+            body = isFinite(ax) ? expForm(ax, prec) : (isNaN(ax) ? 'nan' : 'inf');
+            if (conv === 'E') body = body.toUpperCase();
+            if (flags.includes('#') && !body.includes('.') && isFinite(ax)) body = body.replace(/e/i, '.e');
+          } else if (conv === 'g' || conv === 'G') {
+            body = isFinite(ax) ? gForm(ax, prec, flags.includes('#')) : (isNaN(ax) ? 'nan' : 'inf');
+            if (conv === 'G') body = body.toUpperCase();
           } else {
-            let text = num.toFixed(Number(precision ?? 6));
+            body = isFinite(ax) ? hexFloat(ax, precision) : (isNaN(ax) ? 'nan' : 'inf');
+            if (conv === 'A') body = body.toUpperCase();
+            if (isFinite(ax) && flags.includes('#')) body = body.replace('p', '.p').replace('0x0.p', '0x0.p');
+          }
+          if (!isFinite(ax)) { body = body === 'nan' ? 'nan' : 'inf'; }
+          const upper = conv === 'E' || conv === 'G' || conv === 'A' || conv === 'F';
+          if (upper) body = body.toUpperCase();
+          if (isFinite(ax)) {
+            out += padNumber(sign, body, flags, width);
+          } else {
+            const text = (sign === '-' ? '-' : sign) + body;
             out += pad(text, flags, width);
           }
         }
@@ -311,6 +352,70 @@ function expandReplacement(repl, s, m) {
   return out;
 }
 
+
+/* ------------------------------------------------------ format helpers */
+
+// Pad a number with its sign/prefix: zero padding goes after the sign.
+function padNumber(sign, digits, flags, width) {
+  const text = sign + digits;
+  if (!width || text.length >= width) return text;
+  if (flags.includes('-')) return text.padEnd(width, ' ');
+  if (flags.includes('0')) return sign + digits.padStart(width - sign.length, '0');
+  return text.padStart(width, ' ');
+}
+
+// %e: exponent with at least two digits, like C/Lua
+function expForm(x, prec) {
+  const [mant, exp] = x.toExponential(prec).split('e');
+  const n = Number(exp);
+  const sign = n < 0 ? '-' : '+';
+  return `${mant}e${sign}${String(Math.abs(n)).padStart(2, '0')}`;
+}
+
+// %g: shortest of %e and %f with trailing zeros removed unless '#'
+function gForm(x, prec, alt) {
+  const p = prec === 0 ? 1 : prec;
+  if (x === 0) return alt ? (0).toFixed(p - 1) : '0';
+  const exp = Math.floor(Math.log10(x));
+  if (exp < -4 || exp >= p) {
+    let text = expForm(x, p - 1);
+    if (!alt) text = text.replace(/(\.\d*?)0+(e)/, '$1$2').replace(/\.(e)/, '$1');
+    return text;
+  }
+  let text = x.toFixed(Math.max(0, p - 1 - exp));
+  if (!alt && text.includes('.')) text = text.replace(/0+$/, '').replace(/\.$/, '');
+  return text;
+}
+
+// %a: C99 hex float; default precision is enough digits for the value
+function hexFloat(x, prec) {
+  if (x === 0) return '0x0p+0';
+  const e = Math.floor(Math.log2(x));
+  let m = x / 2 ** e; // in [1, 2)
+  let frac = (m - Math.floor(m)).toString(16).slice(2);
+  if (prec !== undefined) frac = frac.padEnd(prec, '0').slice(0, prec);
+  const whole = Math.floor(m).toString(16);
+  const expSign = e < 0 ? '-' : '+';
+  const expText = String(Math.abs(e)).padStart(1, '0');
+  return `0x${whole}${frac ? `.${frac}` : ''}p${expSign}${expText}`;
+}
+
+// %q: a Lua-readable literal for the value
+function formatQ(v, vm) {
+  if (v === null || v === undefined) return 'nil';
+  if (typeof v === 'boolean') return v ? 'true' : 'false';
+  if (typeof v === 'string') return quote(v);
+  if (typeof v === 'bigint') return v.toString();
+  if (typeof v === 'number') {
+    if (Number.isInteger(v) && Math.abs(v) < 1e15) return `${v}.0`;
+    if (Number.isNaN(v)) return '(0/0)';
+    if (v === Infinity) return '1e9999';
+    if (v === -Infinity) return '-1e9999';
+    return String(v);
+  }
+  return vm.tostring(v);
+}
+
 function pad(text, flags, width) {
   const w = Number(width || 0);
   if (text.length >= w) return text;
@@ -319,7 +424,7 @@ function pad(text, flags, width) {
 }
 
 function quote(s) {
-  return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\0/g, '\\0') + '"';
+  return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t').replace(/\0/g, '\\0') + '"';
 }
 
 /* ---------------------------------------------------------- table lib */
@@ -383,19 +488,40 @@ export function installTableLibrary(vm) {
     const n = seqLen(t);
     const items = [];
     for (let k = 1; k <= n; k += 1) items.push(t.entries.get(BigInt(k)));
+    if (n <= 1) return null;
     const less = (a, b) => {
       if (cmp === undefined || cmp === null) return vm.less(a, b);
       const r = vm.callSync(cmp, [a, b]);
       return isCont(r);
     };
-    // stable insertion sort: deterministic, good enough for the slice sizes
-    for (let i = 1; i < items.length; i += 1) {
-      const x = items[i];
-      let j = i - 1;
-      while (j >= 0 && less(x, items[j])) { items[j + 1] = items[j]; j -= 1; }
-      items[j + 1] = x;
+    const badOrder = () => new LuaRuntimeError('invalid order function for sorting');
+
+    // stable bottom-up merge sort; an inconsistent comparator is detected
+    // when both less(a,b) and less(b,a) hold, or when the result is unsorted
+    const src = items.slice();
+    const dst = new Array(n);
+    for (let width = 1; width < n; width *= 2) {
+      for (let lo = 0; lo < n; lo += 2 * width) {
+        const mid = Math.min(lo + width, n);
+        const hi = Math.min(lo + 2 * width, n);
+        let i = lo;
+        let j = mid;
+        let k = lo;
+        while (i < mid && j < hi) {
+          const rightFirst = less(src[j], src[i]);
+          if (rightFirst && less(src[i], src[j])) throw badOrder();
+          if (rightFirst) dst[k++] = src[j++];
+          else dst[k++] = src[i++];
+        }
+        while (i < mid) dst[k++] = src[i++];
+        while (j < hi) dst[k++] = src[j++];
+      }
+      for (let x = 0; x < n; x += 1) src[x] = dst[x];
     }
-    for (let k = 0; k < n; k += 1) t.entries.set(BigInt(k + 1), items[k]);
+    for (let x = 1; x < n; x += 1) {
+      if (less(src[x], src[x - 1])) throw badOrder();
+    }
+    for (let k = 0; k < n; k += 1) t.entries.set(BigInt(k + 1), src[k]);
     return null;
   });
 
