@@ -7,6 +7,7 @@ import {
 } from './values.js';
 import { compile } from './compiler.js';
 import { installStdlib } from './stdlib.js';
+import { installIoAndDebug } from './iolib.js';
 
 const INT64_MIN = -(2n ** 63n);
 const INT64_MAX = 2n ** 63n - 1n;
@@ -38,8 +39,11 @@ export class LuaVM {
     this.coroutineDepth = 0;    // > 0 while a coroutine is running (history off)
     this.currentWant = 0;       // want of the native call currently executing
     this.activeThreads = [];    // coroutine stack: 'normal' vs 'running'
+    this.stdin = options.stdin ?? '';   // buffer for io.read
+    this.stdinPos = 0;                  // cursor into this.stdin
     installBuiltins(this);
     installStdlib(this);
+    installIoAndDebug(this);
     this.frames = [this.makeFrame(new LuaClosure(mainProto, []), [])];
   }
 

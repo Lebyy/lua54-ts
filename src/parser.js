@@ -173,7 +173,7 @@ export function parse(source) {
       const exprs = parseExprList();
       return { type: 'Assign', targets, exprs, line: t.line };
     }
-    if (first.type !== 'Call') throw new LuaSyntaxError('syntax error: expression is not a statement', t.line);
+    if (first.type !== 'Call' && first.type !== 'MethodCall') throw new LuaSyntaxError('syntax error: expression is not a statement', t.line);
     return { type: 'CallStmt', expr: first, line: t.line };
   }
 

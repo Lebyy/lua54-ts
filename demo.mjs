@@ -166,3 +166,16 @@ const s7 = createVM(`
 s7.run();
 console.log(`utf8+os        : ${s7.results[0]}`);
 console.log(`os.getenv      : HOME is ${os_getenv('HOME') ? 'set' : 'unset'} (host env)`);
+
+rule('slice #8 — a small io subset and a minimal debug surface');
+const s8 = createVM(`
+  io.write("written by io.write\\n")
+  local line = io.read("l")
+  local info = debug.getinfo(1)
+  local tb = debug.traceback("trace")
+  return line, info.what, string.find(tb, "stack traceback") ~= nil
+`, { stdin: 'stdin line\n' });
+s8.run();
+console.log(`io.write       : ${JSON.stringify(s8.output.join(''))}`);
+console.log(`io.read/line   : ${s8.results[0]}`);
+console.log(`debug.getinfo  : ${s8.results[1]}   traceback ok: ${s8.results[2]}`);

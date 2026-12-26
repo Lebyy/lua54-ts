@@ -1,0 +1,301 @@
+// Slice #8: a small `io` subset and a minimal `debug` surface.
+// io.write/io.read use the VM's output buffer and an optional `stdin` string
+// passed to createVM; io.open/io.lines work on real files (the tests use a
+// temp file and delete it). debug.traceback/getinfo read the VM's frame list.
+
+import fs from 'node:fs';
+import { LuaTable, LuaNative, LuaRuntimeError, multi, luaType } from './values.js';
+
+function argError(n, name, message) {
+  return new LuaRuntimeError(`bad argument #${n} to '${name}' (${message})`);
+}
+
+function checkString(args, i, name) {
+  const v = args[i];
+  if (typeof v === 'string') return v;
+  if (typeof v === 'bigint' || typeof v === 'number') return String(v);
+  throw argError(i + 1, name, 'string expected, got ' + luaType(v));
+}
+
+function checkInt(args, i, name, def) {
+  const v = args[i];
+  if (v === undefined || v === null) {
+    if (def !== undefined) return def;
+    throw argError(i + 1, name, 'number expected, got nil');
+  }
+  const n = typeof v === 'bigint' ? Number(v) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n)) throw argError(i + 1, name, 'number expected');
+  return Math.trunc(n);
+}
+
+const isTruthy = (v) => v !== null && v !== undefined && v !== false;
+
+/* ------------------------------------------------------- read helpers */
+
+// One shared reader over a string buffer with a cursor. Lua formats:
+// "l"/"*l" line, "L"/"*L" line with newline, "a"/"*a" rest, "n"/"*n" number,
+// a number = that many bytes.
+function makeReader(buf) {
+  let pos = 0;
+  const readLine = (keep) => {
+    if (pos >= buf.length) return null;
+    const nl = buf.indexOf('\n', pos);
+    if (nl < 0) {
+      const line = buf.slice(pos);
+      pos = buf.length;
+      return line;
+    }
+    const line = buf.slice(pos, keep ? nl + 1 : nl);
+    pos = nl + 1;
+    return line;
+  };
+  const readAll = () => {
+    if (pos >= buf.length) return '';
+    const rest = buf.slice(pos);
+    pos = buf.length;
+    return rest;
+  };
+  const readNumber = () => {
+    const m = /^[ \t\r\n]*([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)/.exec(buf.slice(pos));
+    if (!m) return null;
+    pos += m[0].length;
+    return Number(m[1]);
+  };
+  const readN = (n) => {
+    if (n <= 0) return '';
+    if (pos >= buf.length) return null;
+    const out = buf.slice(pos, pos + n);
+    pos += out.length;
+    return out;
+  };
+  return { readLine, readAll, readNumber, readN, get pos() { return pos; } };
+}
+
+function readWith(reader, args, name) {
+  const fmt = args[0];
+  if (fmt === undefined || fmt === null) return reader.readLine(false);
+  if (typeof fmt === 'bigint' || typeof fmt === 'number') return reader.readN(Number(fmt));
+  const f = checkString(args, 0, name).replace(/^\*/, '');
+  if (f === 'l') return reader.readLine(false);
+  if (f === 'L') return reader.readLine(true);
+  if (f === 'a') return reader.readAll();
+  if (f === 'n') return reader.readNumber();
+  throw argError(1, name, `invalid format '${fmt}'`);
+}
+
+/* ---------------------------------------------------------- file object */
+
+function makeFile(vm, handle) {
+  const t = new LuaTable();
+  const methods = new LuaTable();
+  const def = (name, fn) => methods.entries.set(name, new LuaNative(name, fn));
+
+  // method calls arrive as (vm, [fileTable, ...args])
+  def('read', (self, args) => {
+    if (handle.closed) throw new LuaRuntimeError('attempt to use a closed file');
+    return readWith(handle.reader, args.slice(1), 'read');
+  });
+  def('write', (self, args) => {
+    if (handle.closed) throw new LuaRuntimeError('attempt to use a closed file');
+    const text = args.slice(1).map((v) => vm.tostring(v)).join('');
+    handle.write(text);
+    return args[0];
+  });
+  def('close', (self, args) => {
+    if (!handle.closed) { handle.close(); handle.closed = true; }
+    return true;
+  });
+  def('lines', (self, args) => {
+    const iter = new LuaNative('lines_iter', () => {
+      if (handle.closed) throw new LuaRuntimeError('attempt to use a closed file');
+      const line = handle.reader.readLine(false);
+      return line === null ? multi() : line;
+    });
+    return iter;
+  });
+  def('flush', (self, args) => args[0]);
+
+  const mt = new LuaTable();
+  mt.entries.set('__index', methods);
+  t.metatable = mt;
+  t.entries.set('__handle', handle);
+  return t;
+}
+
+/* --------------------------------------------------------------- io lib */
+
+export function installIoLibrary(vm) {
+  const lib = new LuaTable();
+  const def = (name, fn) => lib.entries.set(name, new LuaNative(name, fn));
+
+  // stdout-like object for io.write / io.stdout
+  const stdout = makeFile(vm, {
+    reader: makeReader(''),
+    write: (text) => { vm.output.push(text); },
+    close: () => {},
+    closed: false,
+  });
+
+  def('write', (self, args) => {
+    for (const v of args) {
+      if (typeof v === 'string') vm.output.push(v);
+      else if (typeof v === 'bigint' || typeof v === 'number') vm.output.push(vm.tostring(v));
+      else throw argError(1, 'write', 'string expected, got ' + luaType(v));
+    }
+    return stdout;
+  });
+
+  def('read', (self, args) => {
+    const reader = makeReader(vm.stdin.slice(vm.stdinPos));
+    const out = readWith(reader, args, 'read');
+    vm.stdinPos += reader.pos;
+    return out;
+  });
+
+  def('open', (self, args) => {
+    const path = checkString(args, 0, 'open');
+    const mode = args[1] === undefined || args[1] === null ? 'r' : checkString(args, 1, 'open');
+    try {
+      if (mode === 'r' || mode === 'rb') {
+        const content = fs.readFileSync(path, 'utf8');
+        const handle = {
+          reader: makeReader(content),
+          write: () => { throw new LuaRuntimeError('file is not writable'); },
+          close: () => {}, closed: false,
+        };
+        return makeFile(vm, handle);
+      }
+      if (mode === 'w' || mode === 'wb' || mode === 'a' || mode === 'ab') {
+        if (mode.startsWith('w')) fs.writeFileSync(path, '');
+        const handle = {
+          reader: makeReader(''),
+          write: (text) => { fs.appendFileSync(path, text); },
+          close: () => {}, closed: false,
+        };
+        return makeFile(vm, handle);
+      }
+      return multi(null, `invalid mode '${mode}'`);
+    } catch (e) {
+      return multi(null, e.code ? `${e.code}: ${e.message}` : String(e.message || e));
+    }
+  });
+
+  def('lines', (self, args) => {
+    const path = checkString(args, 0, 'lines');
+    let content;
+    try { content = fs.readFileSync(path, 'utf8'); } catch (e) {
+      throw new LuaRuntimeError(`cannot open file '${path}' (${e.code || e.message})`);
+    }
+    const reader = makeReader(content);
+    return new LuaNative('lines_iter', () => {
+      const line = reader.readLine(false);
+      return line === null ? multi() : line;
+    });
+  });
+
+  def('close', (self, args) => {
+    const f = args[0];
+    if (f === undefined || f === null) return true;
+    const handle = f instanceof LuaTable ? f.entries.get('__handle') : null;
+    if (!handle) throw argError(1, 'close', 'file expected');
+    if (!handle.closed) { handle.close(); handle.closed = true; }
+    return true;
+  });
+
+  lib.entries.set('stdout', stdout);
+  vm.globals.entries.set('io', lib);
+  return lib;
+}
+
+/* ------------------------------------------------------------- debug */
+
+export function installDebugLibrary(vm) {
+  const lib = new LuaTable();
+  const def = (name, fn) => lib.entries.set(name, new LuaNative(name, fn));
+
+  const frameInfo = (frame) => {
+    const proto = frame.proto;
+    const name = proto.name || null;
+    const isChunk = !name || name === '<chunk>';
+    const source = isChunk ? '=? ' : `@${name}`;
+    const shortSrc = isChunk ? '[string "..."]' : name;
+    return {
+      source,
+      short_src: shortSrc,
+      what: isChunk ? 'main' : 'Lua',
+      name: isChunk ? null : name,
+      currentline: frame.pc > 0 && proto.code[frame.pc - 1] ? proto.code[frame.pc - 1].line : -1,
+      linedefined: proto.code.length ? proto.code[0].line : 0,
+      lastlinedefined: proto.code.length ? proto.code[proto.code.length - 1].line : 0,
+      func: frame.closure,
+      frame,
+    };
+  };
+
+  def('traceback', (self, args) => {
+    const msg = args[0] === undefined || args[0] === null ? '' : vm.tostring(args[0]);
+    const lines = [];
+    for (let i = vm.frames.length - 1; i >= 0; i -= 1) {
+      const info = frameInfo(vm.frames[i]);
+      const label = info.name || (info.what === 'main' ? 'main chunk' : 'anonymous');
+      lines.push(`\t${info.short_src}:${info.currentline}: in ${label}`);
+    }
+    const body = lines.join('\n');
+    if (msg) return `${msg}\nstack traceback:\n${body}`;
+    return `stack traceback:\n${body}`;
+  });
+
+  def('getinfo', (self, args) => {
+    const a = args[0];
+    const t = new LuaTable();
+    if (typeof a === 'bigint' || typeof a === 'number') {
+      const level = Number(a);
+      const idx = vm.frames.length - 1 - (level - 1);
+      if (idx < 0 || idx >= vm.frames.length) return multi(null);
+      const info = frameInfo(vm.frames[idx]);
+      t.entries.set('source', info.source);
+      t.entries.set('short_src', info.short_src);
+      t.entries.set('what', info.what);
+      t.entries.set('currentline', BigInt(info.currentline));
+      t.entries.set('name', info.name);
+      t.entries.set('linedefined', BigInt(info.linedefined));
+      t.entries.set('lastlinedefined', BigInt(info.lastlinedefined));
+      t.entries.set('func', info.func);
+      return t;
+    }
+    // function argument: info about the function itself, no current line
+    const fn = a;
+    if (fn && fn.proto) {
+      const proto = fn.proto;
+      const name = proto.name || null;
+      const isChunk = !name || name === '<chunk>';
+      t.entries.set('source', isChunk ? '=? ' : `@${name}`);
+      t.entries.set('short_src', isChunk ? '[string "..."]' : name);
+      t.entries.set('what', isChunk ? 'main' : 'Lua');
+      t.entries.set('name', isChunk ? null : name);
+      t.entries.set('currentline', -1n);
+      t.entries.set('linedefined', BigInt(proto.code.length ? proto.code[0].line : 0));
+      t.entries.set('lastlinedefined', BigInt(proto.code.length ? proto.code[proto.code.length - 1].line : 0));
+      t.entries.set('func', fn);
+      return t;
+    }
+    if (fn && fn.fn) {
+      t.entries.set('source', '=[C]');
+      t.entries.set('short_src', '[C]');
+      t.entries.set('what', 'C');
+      t.entries.set('name', fn.name || null);
+      t.entries.set('currentline', -1n);
+      t.entries.set('func', fn);
+      return t;
+    }
+    throw argError(1, 'getinfo', 'function or level expected');
+  });
+
+  vm.globals.entries.set('debug', lib);
+  return lib;
+}
+
+export function installIoAndDebug(vm) {
+  installIoLibrary(vm);
+  installDebugLibrary(vm);
+}
