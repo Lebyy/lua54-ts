@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-157_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-167_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_10-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_11-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -97,6 +97,11 @@ stable sort    : 0:3 0:6 0:9 0:12 1:1 1:4 1:7 1:10 2:2 2:5 2:8 2:11
 table.pack/move: a-b-c (n=3)
 os.date UTC    : 2026-01-01 00:00:00
 os.tmpname     : string
+
+── slice #11 — breakpoints, watchpoints, and a bounded vm.trace()
+breakpoint hit : line 3 at step 5 (depth 1)
+watchpoints    : 0->1, 1->3, 3->6, 6->10, 10->15
+trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
 ``` Running forward again produces the same result because the restored state **is** the real state.
 
 ## 🚀 Run it
@@ -104,7 +109,7 @@ os.tmpname     : string
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 157 tests (node --test)
+npm test             # 167 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -131,6 +136,16 @@ vm.output;               // lines produced by print()
 vm.inspect();            // { done, steps, depth, results, frames: [{ name, line, pc, locals, upvalues }] }
 vm.rewind(12);           // roll back 12 instructions (true/false); throws if history is disabled
 vm.history.length;       // snapshots currently kept (bounded by maxHistory, default 2000)
+
+// debugging depth (slice #11) — all deterministic and rewind-safe
+vm.addBreakpoint(3);      // step() sets hitBreakpoint when the line runs
+vm.removeBreakpoint(3);   // or vm.clearBreakpoints()
+vm.runToBreakpoint();     // step until a breakpoint or the end → { hit, line, steps, ... }
+vm.watchGlobal('total');  // step() sets watch: { name, old, new } when that global changes
+vm.unwatchGlobal('total');
+vm.enableTrace(200);      // bounded ring buffer, opt-in (0 = off)
+vm.trace();               // copy of the recent step records
+vm.disableTrace();        // stops and clears
 ```
 
 `createVM(source, { name, maxHistory })` — `maxHistory: 0` disables recording (fastest); snapshots are one per executed instruction.
@@ -142,7 +157,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 - **`src/lexer.js`** — tokens, line numbers, escapes, long strings/comments, 64-bit integer and float literals (decimal + hex).
 - **`src/parser.js`** — recursive-descent statements + Pratt expressions with Lua precedence and right-associative `..` / `^`.
 - **`src/compiler.js`** — emits stack bytecode (~40 opcodes). Locals live in **cells** so closures capture them by reference; blocks free names at scope exit; numeric `for` creates a fresh loop-variable cell per iteration (Lua 5.4).
-- **`src/vm.js`** — frames, operand stacks, call/return with multiple results, `pcall`/error unwinding, metatables, builtins, and **snapshot/restore**.
+- **`src/vm.js`** — frames, operand stacks, call/return with multiple results, `pcall`/error unwinding, metatables, builtins, **snapshot/restore**, and the debugging layer (breakpoints, watchpoints, bounded trace).
 - **`src/stdlib.js`** — the `string`, `table`, `math`, `coroutine`, `utf8` and `os` libraries plus `pairs`/`ipairs`/`next`/`select` (slices #2–#7); **`src/pattern.js`** — the Lua pattern engine; **`src/iolib.js`** — the `io`/`debug` subsets (slice #8); **`src/values.js`** — value model incl. `LuaThread`; `goto`/labels live in `src/parser.js` + `src/compiler.js`.
 - **`src/values.js`** — value model: `nil`→`null`, integer→`bigint` (64-bit wrap), float→`number`, string, table/closure/native classes.
 - **`bin/lua54-ts.js`** — CLI runner (`--trace` prints every instruction).
@@ -151,7 +166,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 
 ## 📋 Scope and limits
 
-**Supported (slice #10 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #11 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -181,11 +196,12 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 - `rewind` restores VM state, not host I/O: `vm.output` already printed is kept; `print` side effects are not undone.
 - Snapshotting is O(reachable state) per step — fine for debugging and small scripts (default history 2000), not a design for long-running programs with huge heaps.
 - Snapshot history is not recorded while a coroutine is running, so `rewind()` cannot roll back inside a coroutine body (rewinding across a `resume` call works at the caller's level). Coroutines are single-threaded cooperative only; `coroutine.close`, `debug` hooks and `coroutine.isyieldable` inside metamethods are not covered.
+- Breakpoints are matched by **line number only** (no file filter, no conditional breakpoints); watchpoints cover **globals only** (not locals/upvalues/table fields); the trace buffer is host-side (never exposed to Lua, no `debug.sethook`).
 
 ## 🧨 Tests
 
 ```sh
-npm test          # 157 tests, node:test, zero dependencies
+npm test          # 167 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -205,6 +221,7 @@ npm test          # 157 tests, node:test, zero dependencies
 - `test/sort.test.js` — default and comparator sorts, stability with 20 equal-key items, 200-item scrambled and reversed inputs, invalid order function errors, incomparable types, rewind.
 - `test/os.test.js` — `os.remove`/`os.rename` on temp files (created and cleaned in `finally`), error triples for missing files, `os.tmpname` uniqueness, `os.exit` exit codes and that code after it does not run, `os.date` with `!` UTC vs local and `*t`.
 - `test/table.test.js` — `table.pack` (`n` field, embedded nils), `table.unpack` multi-return with ranges and negative indices, `table.move` copies, overlapping ranges in both directions, negative indices and empty ranges.
+- `test/debugvm.test.js` — breakpoint hits and `runToBreakpoint` stopping, removing/clearing breakpoints, watchpoints reporting old/new only on real changes, unwatching, bounded opt-in trace (and that `trace()` returns a copy), rewind truncating the trace and re-running identically, breakpoints inside function calls.
 
 CI runs on Node **20** and **22** and also executes the demo — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 

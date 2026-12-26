@@ -206,3 +206,24 @@ s10.run();
 console.log(`table.pack/move: ${s10.results[0]} (n=${s10.results[1]})`);
 console.log(`os.date UTC    : ${s10.results[2]}`);
 console.log(`os.tmpname     : ${s10.results[3]}`);
+
+rule('slice #11 — breakpoints, watchpoints, and a bounded vm.trace()');
+const s11 = createVM(`
+  total = 0
+  for i = 1, 5 do
+    total = total + i
+  end
+  return total
+`);
+s11.enableTrace(6);
+s11.addBreakpoint(3);
+s11.watchGlobal('total');
+const bp = s11.runToBreakpoint();
+const watch = [];
+while (!s11.done) {
+  const st = s11.step();
+  if (st.watch) watch.push(`${String(st.watch.old)}->${String(st.watch.new)}`);
+}
+console.log(`breakpoint hit : line ${bp.line} at step ${bp.steps} (depth ${bp.depth})`);
+console.log(`watchpoints    : ${watch.join(', ')}`);
+console.log(`trace tail     : ${s11.trace().map((t) => t.op).join(' ')} (bounded to 6)`);

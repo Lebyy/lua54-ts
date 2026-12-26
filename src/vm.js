@@ -41,6 +41,10 @@ export class LuaVM {
     this.activeThreads = [];    // coroutine stack: 'normal' vs 'running'
     this.stdin = options.stdin ?? '';   // buffer for io.read
     this.stdinPos = 0;                  // cursor into this.stdin
+    this.breakpoints = new Set();       // source lines where step() reports a hit
+    this.watchedGlobals = new Map();    // name -> last seen value
+    this.traceLimit = 0;                // 0 = off
+    this.traceBuf = [];                 // ring buffer of recent step records
     installBuiltins(this);
     installStdlib(this);
     installIoAndDebug(this);
@@ -87,7 +91,77 @@ export class LuaVM {
       throw e;
     }
     this.steps += 1;
-    return { done: this.done, op: instr.op, line: instr.line, pc: frame.pc, depth: this.frames.length, steps: this.steps };
+    const hitBreakpoint = this.breakpoints.size > 0 && this.breakpoints.has(instr.line);
+    const watch = this.lastWatch || null;
+    this.lastWatch = null;
+    if (this.traceLimit > 0) {
+      this.traceBuf.push({ steps: this.steps, op: instr.op, line: instr.line, pc: frame.pc, depth: this.frames.length });
+      if (this.traceBuf.length > this.traceLimit) this.traceBuf.shift();
+    }
+    return {
+      done: this.done, op: instr.op, line: instr.line, pc: frame.pc,
+      depth: this.frames.length, steps: this.steps, hitBreakpoint, watch,
+    };
+  }
+
+  /* ------------------------------------------------------- debugging */
+
+  addBreakpoint(line) {
+    const n = Number(line);
+    if (!Number.isInteger(n) || n < 1) throw new Error('addBreakpoint(line) needs a positive integer line');
+    this.breakpoints.add(n);
+    return this;
+  }
+
+  removeBreakpoint(line) {
+    this.breakpoints.delete(Number(line));
+    return this;
+  }
+
+  clearBreakpoints() {
+    this.breakpoints.clear();
+    return this;
+  }
+
+  /** Watch a global: step() reports a `watch` record when its value changes. */
+  watchGlobal(name) {
+    this.watchedGlobals.set(name, this.globals.entries.get(name) ?? null);
+    return this;
+  }
+
+  unwatchGlobal(name) {
+    this.watchedGlobals.delete(name);
+    return this;
+  }
+
+  /** Opt-in bounded trace; `limit` is the number of steps kept. */
+  enableTrace(limit = 200) {
+    const n = Number(limit);
+    if (!Number.isInteger(n) || n < 1) throw new Error('enableTrace(limit) needs a positive integer');
+    this.traceLimit = n;
+    this.traceBuf = [];
+    return this;
+  }
+
+  disableTrace() {
+    this.traceLimit = 0;
+    this.traceBuf = [];
+    return this;
+  }
+
+  trace() {
+    return this.traceBuf.map((e) => ({ ...e }));
+  }
+
+  /** Step until a breakpoint line is hit or the program ends. */
+  runToBreakpoint({ maxSteps = 1_000_000 } = {}) {
+    let last = null;
+    while (!this.done) {
+      if (this.steps >= maxSteps) throw new LuaRuntimeError(`step budget exceeded (${maxSteps})`);
+      last = this.step();
+      if (last.hitBreakpoint) return { hit: true, ...last };
+    }
+    return { hit: false, done: true, steps: this.steps, results: this.results };
   }
 
   run({ maxSteps = 1_000_000 } = {}) {
@@ -119,8 +193,13 @@ export class LuaVM {
       case 'SETGLOBAL': {
         const key = consts[a].value;
         const v = pop();
+        const before = this.globals.entries.has(key) ? this.globals.entries.get(key) : null;
         if (v === null) this.globals.entries.delete(key);
         else this.globals.entries.set(key, v);
+        if (this.watchedGlobals.has(key) && this.watchedGlobals.get(key) !== v) {
+          this.lastWatch = { name: key, old: before, new: v };
+          this.watchedGlobals.set(key, v);
+        }
         break;
       }
       case 'GETUPVAL': push(frame.closure.upvalues[a].value); break;
@@ -628,6 +707,10 @@ export class LuaVM {
     const snap = this.history[this.history.length - take];
     this.history.length -= take;
     this.restore(snap);
+    if (this.traceBuf.length) this.traceBuf = this.traceBuf.filter((e) => e.steps <= this.steps);
+    for (const name of this.watchedGlobals.keys()) {
+      this.watchedGlobals.set(name, this.globals.entries.get(name) ?? null);
+    }
     return true;
   }
 
