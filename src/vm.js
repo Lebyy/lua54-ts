@@ -1,0 +1,669 @@
+// Stack VM for the Lua 5.4 subset: step(), run(), inspect(), snapshot/rewind().
+// Frames hold operand stacks; locals live in cells so closures share them.
+
+import {
+  LuaTable, LuaClosure, LuaNative, LuaRuntimeError, Multi, multi,
+  luaType, truthy, formatNumber, formatValue,
+} from './values.js';
+import { compile } from './compiler.js';
+
+const INT64_MIN = -(2n ** 63n);
+const INT64_MAX = 2n ** 63n - 1n;
+const wrap = (n) => BigInt.asIntN(64, n);
+
+export function createVM(source, options = {}) {
+  const proto = compile(source, { chunkName: options.name });
+  return new LuaVM(proto, options);
+}
+
+export class LuaVM {
+  constructor(mainProto, options = {}) {
+    this.globals = new LuaTable();
+    this.output = [];
+    this.steps = 0;
+    this.done = false;
+    this.results = [];
+    this.result = null;
+    this.maxHistory = options.maxHistory ?? 2000;
+    this.history = [];
+    installBuiltins(this);
+    this.frames = [this.makeFrame(new LuaClosure(mainProto, []), [])];
+  }
+
+  /* ------------------------------------------------------------ frames */
+
+  makeFrame(closure, args) {
+    const proto = closure.proto;
+    const regs = Array.from({ length: proto.nslots }, () => ({ value: null }));
+    for (let i = 0; i < proto.params.length; i += 1) {
+      regs[i].value = args[i] === undefined ? null : args[i];
+    }
+    return { closure, proto, pc: 0, regs, stack: [], want: 0, pendingCount: null };
+  }
+
+  /* --------------------------------------------------------- execution */
+
+  step() {
+    if (this.done) {
+      return { done: true, op: null, line: null, pc: 0, depth: this.frames.length, steps: this.steps };
+    }
+    if (this.maxHistory > 0) {
+      this.history.push(this.snapshot());
+      if (this.history.length > this.maxHistory) this.history.shift();
+    }
+    const frame = this.frames[this.frames.length - 1];
+    const instr = frame.proto.code[frame.pc];
+    if (!instr) throw new LuaRuntimeError(`pc out of bounds in ${frame.proto.name || '<chunk>'}`);
+    frame.pc += 1;
+    try {
+      this.exec(frame, instr);
+    } catch (e) {
+      if (e instanceof LuaRuntimeError) {
+        if (e.line === null) {
+          e.line = instr.line;
+          e.message = `${e.message} (line ${instr.line})`;
+        }
+      }
+      throw e;
+    }
+    this.steps += 1;
+    return { done: this.done, op: instr.op, line: instr.line, pc: frame.pc, depth: this.frames.length, steps: this.steps };
+  }
+
+  run({ maxSteps = 1_000_000 } = {}) {
+    while (!this.done) {
+      if (this.steps >= maxSteps) throw new LuaRuntimeError(`step budget exceeded (${maxSteps})`);
+      this.step();
+    }
+    return this.result;
+  }
+
+  exec(frame, instr) {
+    const { op, a, b } = instr;
+    const stack = frame.stack;
+    const push = (v) => stack.push(v);
+    const pop = () => {
+      if (stack.length === 0) throw new LuaRuntimeError('stack underflow');
+      return stack.pop();
+    };
+    const consts = frame.proto.consts;
+
+    switch (op) {
+      case 'CONST': push(consts[a].value); break;
+      case 'NIL': push(null); break;
+      case 'TRUE': push(true); break;
+      case 'FALSE': push(false); break;
+      case 'GETLOCAL': push(frame.regs[a].value); break;
+      case 'SETLOCAL': frame.regs[a].value = pop(); break;
+      case 'GETGLOBAL': push(this.globals.entries.get(consts[a].value) ?? null); break;
+      case 'SETGLOBAL': {
+        const key = consts[a].value;
+        const v = pop();
+        if (v === null) this.globals.entries.delete(key);
+        else this.globals.entries.set(key, v);
+        break;
+      }
+      case 'GETUPVAL': push(frame.closure.upvalues[a].value); break;
+      case 'SETUPVAL': frame.closure.upvalues[a].value = pop(); break;
+      case 'NEWTABLE': push(new LuaTable()); break;
+      case 'SETTABLE': {
+        const v = pop();
+        const k = pop();
+        const t = pop();
+        this.setTable(t, k, v);
+        push(t); // compiler expects the table to remain on the stack
+        break;
+      }
+      case 'SETTABLE_K': {
+        const v = pop();
+        const t = pop();
+        this.setTable(t, consts[a].value, v);
+        push(t);
+        break;
+      }
+      case 'GETTABLE': {
+        const k = pop();
+        const t = pop();
+        push(this.getTable(t, k));
+        break;
+      }
+      case 'DUP': push(stack[stack.length - 1]); break;
+      case 'SWAP': {
+        const top = stack.length - 1;
+        if (top < 1) throw new LuaRuntimeError('stack underflow');
+        const tmp = stack[top];
+        stack[top] = stack[top - 1];
+        stack[top - 1] = tmp;
+        break;
+      }
+      case 'LOCALNEW': frame.regs[a] = { value: null }; break;
+      case 'POP': pop(); break;
+      case 'UNM': {
+        const v = pop();
+        const n = this.toNumber(v);
+        push(typeof n === 'bigint' ? wrap(-n) : -n);
+        break;
+      }
+      case 'NOT': push(!truthy(pop())); break;
+      case 'BNOT': {
+        const n = this.toInteger(pop());
+        push(wrap(~n));
+        break;
+      }
+      case 'LEN': {
+        const v = pop();
+        if (typeof v === 'string') push(BigInt(Buffer.byteLength(v, 'utf8')));
+        else if (v instanceof LuaTable) {
+          let n = 0n;
+          while (v.entries.has(n + 1n)) n += 1n;
+          push(n);
+        } else throw new LuaRuntimeError(`attempt to get length of a ${luaType(v)} value`);
+        break;
+      }
+      case 'ADD': case 'SUB': case 'MUL': case 'DIV': case 'IDIV': case 'MOD': case 'POW':
+        this.binaryArith(op, frame); break;
+      case 'CAT': {
+        const bb = pop();
+        const aa = pop();
+        push(this.concat(aa, bb));
+        break;
+      }
+      case 'EQ': { const bb = pop(); const aa = pop(); push(this.equals(aa, bb)); break; }
+      case 'NE': { const bb = pop(); const aa = pop(); push(!this.equals(aa, bb)); break; }
+      case 'LT': { const bb = pop(); const aa = pop(); push(this.less(aa, bb)); break; }
+      case 'LE': { const bb = pop(); const aa = pop(); push(this.less(aa, bb) || this.equals(aa, bb)); break; }
+      case 'GT': { const bb = pop(); const aa = pop(); push(this.less(bb, aa)); break; }
+      case 'GE': { const bb = pop(); const aa = pop(); push(this.less(bb, aa) || this.equals(aa, bb)); break; }
+      case 'BAND': case 'BOR': case 'BXOR': case 'SHL': case 'SHR':
+        this.binaryBit(op, frame); break;
+      case 'JMP': frame.pc = a; break;
+      case 'JMPFALSE': if (!truthy(pop())) frame.pc = a; break;
+      case 'JMPTRUE': if (truthy(pop())) frame.pc = a; break;
+      case 'CLOSURE': {
+        const proto = consts[a].value;
+        const upvalues = proto.upvalues.map((u) => (
+          u.fromLocalSlot !== undefined ? frame.regs[u.fromLocalSlot] : frame.closure.upvalues[u.fromUpvalue]
+        ));
+        push(new LuaClosure(proto, upvalues));
+        break;
+      }
+      case 'CALL': {
+        const args = stack.splice(stack.length - a, a);
+        const fn = pop();
+        this.callValue(fn, args, b, frame);
+        break;
+      }
+      case 'ADJUST': {
+        const n = a;
+        const c = frame.pendingCount ?? 0;
+        if (c < n) for (let i = 0; i < n - c; i += 1) push(null);
+        else if (c > n) for (let i = 0; i < c - n; i += 1) pop();
+        frame.pendingCount = n;
+        break;
+      }
+      case 'RET': {
+        let results;
+        if (a === -1) results = stack.slice();
+        else results = stack.splice(stack.length - a, a);
+        this.frames.pop();
+        if (this.frames.length === 0) {
+          this.done = true;
+          this.results = results.map((v) => (v === undefined ? null : v));
+          this.result = this.results.length ? this.results[0] : null;
+        } else {
+          const caller = this.frames[this.frames.length - 1];
+          this.pushResults(caller, results, frame.want);
+        }
+        break;
+      }
+      default:
+        throw new LuaRuntimeError(`unknown opcode ${op}`);
+    }
+  }
+
+  pushResults(frame, results, want) {
+    frame.pendingCount = results.length;
+    if (want === 0) return;
+    if (want > 0) {
+      for (let i = 0; i < want; i += 1) frame.stack.push(results[i] === undefined ? null : results[i]);
+    } else {
+      for (const r of results) frame.stack.push(r === undefined ? null : r);
+    }
+  }
+
+  callValue(fn, args, want, caller) {
+    if (fn instanceof LuaClosure) {
+      const frame = this.makeFrame(fn, args);
+      frame.want = want;
+      this.frames.push(frame);
+      return;
+    }
+    if (fn instanceof LuaNative) {
+      const res = fn.fn(this, args);
+      const results = res instanceof Multi ? res.values : [res === undefined ? null : res];
+      this.pushResults(caller, results, want);
+      return;
+    }
+    if (fn instanceof LuaTable && fn.metatable) {
+      const handler = fn.metatable.entries.get('__call');
+      if (handler) {
+        this.callValue(handler, [fn, ...args], want, caller);
+        return;
+      }
+    }
+    throw new LuaRuntimeError(`attempt to call a ${luaType(fn)} value`);
+  }
+
+  /** Call a function from host code / metamethods, returning its first result. */
+  callSync(fn, args) {
+    if (fn instanceof LuaNative) {
+      const res = fn.fn(this, args);
+      if (res instanceof Multi) return res.values[0] === undefined ? null : res.values[0];
+      return res === undefined ? null : res;
+    }
+    if (fn instanceof LuaClosure) {
+      const base = this.frames.length;
+      const caller = this.frames[base - 1];
+      const frame = this.makeFrame(fn, args);
+      frame.want = 1;
+      this.frames.push(frame);
+      while (this.frames.length > base && !this.done) this.step();
+      if (this.frames.length > base) this.frames.length = base;
+      const v = caller.stack.length ? caller.stack.pop() : null;
+      return v === undefined ? null : v;
+    }
+    if (fn instanceof LuaTable && fn.metatable) {
+      const handler = fn.metatable.entries.get('__call');
+      if (handler) return this.callSync(handler, [fn, ...args]);
+    }
+    throw new LuaRuntimeError(`attempt to call a ${luaType(fn)} value`);
+  }
+
+  /* ---------------------------------------------------------- numerics */
+
+  toNumber(v) {
+    if (typeof v === 'bigint' || typeof v === 'number') return v;
+    if (typeof v === 'string') {
+      const trimmed = v.trim();
+      if (/^[+-]?0[xX][0-9a-fA-F]+$/.test(trimmed)) return wrap(BigInt(trimmed));
+      if (/^[+-]?\d+$/.test(trimmed)) {
+        const n = BigInt(trimmed);
+        if (n >= INT64_MIN && n <= INT64_MAX) return n;
+        return Number(trimmed);
+      }
+      if (/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(trimmed)) return Number(trimmed);
+    }
+    throw new LuaRuntimeError(`attempt to perform arithmetic on a ${luaType(v)} value`);
+  }
+
+  toInteger(v) {
+    if (typeof v === 'bigint') return v;
+    const n = this.toNumber(v);
+    if (typeof n === 'bigint') return n;
+    if (Number.isInteger(n)) return BigInt(n);
+    throw new LuaRuntimeError('number has no integer representation');
+  }
+
+  binaryArith(op, frame) {
+    const bb = frame.stack.pop();
+    const aa = frame.stack.pop();
+    const x = this.toNumber(aa);
+    const y = this.toNumber(bb);
+    const bothInt = typeof x === 'bigint' && typeof y === 'bigint';
+    let r;
+    if (op === 'ADD') r = bothInt ? wrap(x + y) : Number(x) + Number(y);
+    else if (op === 'SUB') r = bothInt ? wrap(x - y) : Number(x) - Number(y);
+    else if (op === 'MUL') r = bothInt ? wrap(x * y) : Number(x) * Number(y);
+    else if (op === 'DIV') r = Number(x) / Number(y);
+    else if (op === 'POW') r = Number(x) ** Number(y);
+    else if (op === 'IDIV') {
+      if (bothInt) {
+        let q = x / y;
+        if (x % y !== 0n && (x < 0n) !== (y < 0n)) q -= 1n;
+        r = wrap(q);
+      } else r = Math.floor(Number(x) / Number(y));
+    } else { // MOD
+      if (bothInt) {
+        let m = x % y;
+        if (m !== 0n && (m < 0n) !== (y < 0n)) m += y;
+        r = wrap(m);
+      } else {
+        const na = Number(x);
+        const nb = Number(y);
+        r = na - Math.floor(na / nb) * nb;
+      }
+    }
+    frame.stack.push(r);
+  }
+
+  binaryBit(op, frame) {
+    const bb = frame.stack.pop();
+    const aa = frame.stack.pop();
+    const x = this.toInteger(aa);
+    const y = this.toInteger(bb);
+    let r;
+    if (op === 'BAND') r = wrap(x & y);
+    else if (op === 'BOR') r = wrap(x | y);
+    else if (op === 'BXOR') r = wrap(x ^ y);
+    else {
+      let shift = y;
+      let left = op === 'SHL';
+      if (shift < 0n) { shift = -shift; left = !left; }
+      if (shift >= 64n) r = 0n;
+      else r = left ? wrap(x << shift) : wrap(x >> shift);
+    }
+    frame.stack.push(r);
+  }
+
+  concat(a, b) {
+    const part = (v) => {
+      if (typeof v === 'string') return v;
+      if (typeof v === 'bigint' || typeof v === 'number') return formatNumber(v);
+      throw new LuaRuntimeError(`attempt to concatenate a ${luaType(v)} value`);
+    };
+    return part(a) + part(b);
+  }
+
+  equals(a, b) {
+    if (a === b) return true;
+    const an = typeof a === 'bigint' || typeof a === 'number';
+    const bn = typeof b === 'bigint' || typeof b === 'number';
+    if (an && bn) {
+      if (typeof a === typeof b) return a === b;
+      // mixed int/float: exact comparison
+      if (typeof a === 'bigint' && Number.isInteger(b) && Math.abs(b) <= Number.MAX_SAFE_INTEGER) return a === BigInt(b);
+      if (typeof b === 'bigint' && Number.isInteger(a) && Math.abs(a) <= Number.MAX_SAFE_INTEGER) return b === BigInt(a);
+      return Number(a) === Number(b);
+    }
+    return false;
+  }
+
+  less(a, b) {
+    const an = typeof a === 'bigint' || typeof a === 'number';
+    const bn = typeof b === 'bigint' || typeof b === 'number';
+    if (an && bn) {
+      if (typeof a === typeof b) return a < b;
+      return Number(a) < Number(b);
+    }
+    if (typeof a === 'string' && typeof b === 'string') return a < b;
+    throw new LuaRuntimeError(`attempt to compare ${luaType(a)} with ${luaType(b)}`);
+  }
+
+  /* ------------------------------------------------------------ tables */
+
+  normalizeKey(k) {
+    if (k === null || k === undefined) throw new LuaRuntimeError('table index is nil');
+    if (typeof k === 'number') {
+      if (Number.isNaN(k)) throw new LuaRuntimeError('table index is NaN');
+      if (Number.isInteger(k)) {
+        if (Math.abs(k) <= Number.MAX_SAFE_INTEGER) return BigInt(k);
+      }
+      return k;
+    }
+    return k;
+  }
+
+  getTable(t, key) {
+    if (!(t instanceof LuaTable)) {
+      throw new LuaRuntimeError(`attempt to index a ${luaType(t)} value`);
+    }
+    const k = this.normalizeKey(key);
+    if (t.entries.has(k)) return t.entries.get(k);
+    const mt = t.metatable;
+    if (mt) {
+      const handler = mt.entries.get('__index');
+      if (handler instanceof LuaTable) return this.getTable(handler, key);
+      if (handler instanceof LuaClosure || handler instanceof LuaNative) {
+        return this.callSync(handler, [t, key]);
+      }
+    }
+    return null;
+  }
+
+  setTable(t, key, value) {
+    if (!(t instanceof LuaTable)) {
+      throw new LuaRuntimeError(`attempt to index a ${luaType(t)} value`);
+    }
+    const k = this.normalizeKey(key);
+    const v = value === undefined ? null : value;
+    const mt = t.metatable;
+    const exists = t.entries.has(k);
+    if (!exists && mt) {
+      const handler = mt.entries.get('__newindex');
+      if (handler instanceof LuaTable) { this.setTable(handler, key, v); return; }
+      if (handler instanceof LuaClosure || handler instanceof LuaNative) {
+        this.callSync(handler, [t, key, v]);
+        return;
+      }
+    }
+    if (v === null) t.entries.delete(k);
+    else t.entries.set(k, v);
+  }
+
+  /* -------------------------------------------------------------- state */
+
+  tostring(v) {
+    if (v instanceof LuaTable && v.metatable) {
+      const handler = v.metatable.entries.get('__tostring');
+      if (handler instanceof LuaClosure || handler instanceof LuaNative) {
+        const out = this.callSync(handler, [v]);
+        return typeof out === 'string' ? out : formatValue(out);
+      }
+    }
+    return formatValue(v);
+  }
+
+  inspect() {
+    const frames = this.frames.map((f) => {
+      const locals = {};
+      f.proto.slotNames.forEach((name, slot) => {
+        if (name) locals[name] = formatValue(f.regs[slot] ? f.regs[slot].value : null);
+      });
+      const upvalues = {};
+      f.closure.upvalues.forEach((cell, idx) => {
+        const name = f.proto.upvalues[idx] ? f.proto.upvalues[idx].name : `up${idx}`;
+        upvalues[name] = formatValue(cell.value);
+      });
+      return {
+        name: f.proto.name || '<chunk>',
+        pc: f.pc,
+        line: f.pc > 0 ? (f.proto.code[f.pc - 1] ? f.proto.code[f.pc - 1].line : null) : (f.proto.code[0] ? f.proto.code[0].line : null),
+        locals,
+        upvalues,
+      };
+    });
+    return {
+      done: this.done,
+      steps: this.steps,
+      depth: this.frames.length,
+      results: this.results.map((v) => formatValue(v)),
+      frames,
+    };
+  }
+
+  /* ------------------------------------------- snapshot / rewind (axis) */
+
+  snapshot() {
+    const tables = new Map();
+    const cells = new Map();
+    const visit = (v) => {
+      if (v instanceof LuaTable) {
+        if (tables.has(v)) return;
+        tables.set(v, { entries: new Map(v.entries), metatable: v.metatable });
+        for (const [k, val] of v.entries) { visit(k); visit(val); }
+        if (v.metatable) visit(v.metatable);
+      } else if (v instanceof LuaClosure) {
+        for (const cell of v.upvalues) {
+          if (!cells.has(cell)) {
+            cells.set(cell, cell.value);
+            visit(cell.value);
+          }
+        }
+      }
+    };
+    const frames = this.frames.map((f) => {
+      for (const cell of f.regs) {
+        if (!cells.has(cell)) {
+          cells.set(cell, cell.value);
+          visit(cell.value);
+        }
+      }
+      for (const v of f.stack) visit(v);
+      visit(f.closure);
+      return {
+        closure: f.closure,
+        proto: f.proto,
+        pc: f.pc,
+        regs: [...f.regs],
+        stack: [...f.stack],
+        want: f.want,
+        pendingCount: f.pendingCount,
+      };
+    });
+    for (const [k, v] of this.globals.entries) { visit(k); visit(v); }
+    return {
+      frames,
+      globalEntries: new Map(this.globals.entries),
+      tables,
+      cells,
+      steps: this.steps,
+      done: this.done,
+      results: [...this.results],
+      result: this.result,
+    };
+  }
+
+  restore(snap) {
+    for (const [table, saved] of snap.tables) {
+      table.entries.clear();
+      for (const [k, v] of saved.entries) table.entries.set(k, v);
+      table.metatable = saved.metatable;
+    }
+    for (const [cell, value] of snap.cells) cell.value = value;
+    this.globals.entries.clear();
+    for (const [k, v] of snap.globalEntries) this.globals.entries.set(k, v);
+    this.frames = snap.frames.map((f) => ({
+      closure: f.closure,
+      proto: f.proto,
+      pc: f.pc,
+      regs: [...f.regs],
+      stack: [...f.stack],
+      want: f.want,
+      pendingCount: f.pendingCount,
+    }));
+    this.steps = snap.steps;
+    this.done = snap.done;
+    this.results = [...snap.results];
+    this.result = snap.result;
+  }
+
+  /** Rewind `n` executed instructions. Returns false when there is nothing to undo. */
+  rewind(n = 1) {
+    if (this.maxHistory === 0) throw new Error('history is disabled (maxHistory: 0)');
+    if (!Number.isInteger(n) || n < 1) throw new Error('rewind(n) needs a positive integer');
+    const take = Math.min(n, this.history.length);
+    if (take === 0) return false;
+    const snap = this.history[this.history.length - take];
+    this.history.length -= take;
+    this.restore(snap);
+    return true;
+  }
+}
+
+/* ------------------------------------------------------------- builtins */
+
+function installBuiltins(vm) {
+  const set = (name, fn) => vm.globals.entries.set(name, new LuaNative(name, fn));
+
+  set('print', (self, args) => {
+    self.output.push(args.map((v) => self.tostring(v)).join('\t'));
+    return null;
+  });
+  set('type', (self, args) => luaType(args[0]));
+  set('tostring', (self, args) => self.tostring(args[0] === undefined ? null : args[0]));
+  set('tonumber', (self, args) => {
+    const v = args[0];
+    if (typeof v === 'bigint' || typeof v === 'number') return v;
+    if (typeof v !== 'string') return null;
+    const base = args[1];
+    const text = v.trim();
+    if (base !== undefined && base !== null) {
+      const b = Number(base);
+      if (!Number.isInteger(b) || b < 2 || b > 36) throw new LuaRuntimeError('bad argument #2 to tonumber (base out of range)');
+      if (!/^[+-]?[0-9a-zA-Z]+$/.test(text)) return null;
+      const negative = text.startsWith('-');
+      const digits = text.replace(/^[+-]/, '');
+      let n = 0n;
+      for (const ch of digits) {
+        const d = parseInt(ch, 36);
+        if (Number.isNaN(d) || d >= b) return null;
+        n = n * BigInt(b) + BigInt(d);
+      }
+      return wrap(negative ? -n : n);
+    }
+    if (/^[+-]?0[xX][0-9a-fA-F]+$/.test(text)) return wrap(BigInt(text));
+    if (/^[+-]?\d+$/.test(text)) {
+      const n = BigInt(text);
+      if (n >= INT64_MIN && n <= INT64_MAX) return n;
+      return Number(text);
+    }
+    if (/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) return Number(text);
+    return null;
+  });
+  set('error', (self, args) => {
+    const value = args[0] === undefined ? null : args[0];
+    const message = typeof value === 'string' ? value : formatValue(value);
+    throw new LuaRuntimeError(message, { value });
+  });
+  set('assert', (self, args) => {
+    if (args.length === 0 || !truthy(args[0])) {
+      const value = args.length > 1 ? args[1] : 'assertion failed!';
+      const message = typeof value === 'string' ? value : formatValue(value);
+      throw new LuaRuntimeError(message, { value });
+    }
+    return args[0];
+  });
+  set('pcall', (self, args) => {
+    const [fn, ...rest] = args;
+    const base = self.frames.length;
+    try {
+      const value = self.callSync(fn, rest);
+      return multi(true, value === undefined ? null : value);
+    } catch (e) {
+      if (e instanceof LuaRuntimeError) {
+        self.frames.length = Math.min(self.frames.length, base);
+        const returned = e.luaValue !== undefined ? e.luaValue : e.message;
+        return multi(false, returned);
+      }
+      throw e;
+    }
+  });
+  set('setmetatable', (self, args) => {
+    const t = args[0];
+    if (!(t instanceof LuaTable)) throw new LuaRuntimeError('bad argument #1 to setmetatable (table expected)');
+    const mt = args[1] === undefined ? null : args[1];
+    if (mt !== null && !(mt instanceof LuaTable)) throw new LuaRuntimeError('bad argument #2 to setmetatable (nil or table expected)');
+    t.metatable = mt;
+    return t;
+  });
+  set('getmetatable', (self, args) => {
+    const t = args[0];
+    if (!(t instanceof LuaTable)) return null;
+    return t.metatable ?? null;
+  });
+  set('rawget', (self, args) => {
+    const t = args[0];
+    if (!(t instanceof LuaTable)) throw new LuaRuntimeError('bad argument #1 to rawget (table expected)');
+    const k = self.normalizeKey(args[1] === undefined ? null : args[1]);
+    return t.entries.has(k) ? t.entries.get(k) : null;
+  });
+  set('rawset', (self, args) => {
+    const t = args[0];
+    if (!(t instanceof LuaTable)) throw new LuaRuntimeError('bad argument #1 to rawset (table expected)');
+    const k = self.normalizeKey(args[1] === undefined ? null : args[1]);
+    const v = args[2] === undefined ? null : args[2];
+    if (v === null) t.entries.delete(k);
+    else t.entries.set(k, v);
+    return t;
+  });
+}

@@ -1,0 +1,148 @@
+<div align="center">
+
+<img src="assets/banner.svg" alt="lua54-ts: a Lua 5.4 subset VM in plain JavaScript with step() and rewind() — a time-travel debugger demo" width="100%" />
+
+### 🌀 A Lua VM you can step through — and rewind
+
+A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → stack VM, with `step()`, `inspect()`, and a **snapshot `rewind(n)`** that rolls local cells, upvalues, tables and globals back to an earlier instruction — object identity preserved. Zero runtime dependencies.
+
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
+[![Tests](https://img.shields.io/badge/tests-38_passing-22D3A6?style=for-the-badge)](#-tests)
+[![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
+[![Status](https://img.shields.io/badge/status-slice_1-FBBF24?style=for-the-badge)](#-scope-and-limits)
+
+[**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
+
+</div>
+
+---
+
+## ✨ Why this exists
+
+For embedding Lua in JS, the prior art is big and mature: **fengari** (~13.9M npm downloads/month, 2,039★, Lua 5.3 in JS) and **wasmoon** (~1.1M dl/mo, 728★, Lua 5.4 via WASM; numbers pulled 2026-12-26 from the npm downloads API and GitHub). Neither ships **stepping + rewind**: wasmoon's VM state lives behind the WASM boundary, and fengari exposes no stepping API.
+
+So completeness is **not** the claim. The claim is **debuggability**: because every frame, cell and table is an ordinary JS object, the VM can snapshot its own state and put it back — and a stranger can watch that happen in one command.
+
+> Honest label: this is a **Lua 5.4 subset** (see [Limits](#-scope-and-limits)), not a drop-in replacement for fengari or wasmoon. `-ts` is the project name; the implementation is plain Node ESM with no build step.
+
+## 🎬 The one-command demo
+
+```sh
+node demo.mjs
+```
+
+```text
+lua54-ts — step() / rewind() demo
+── step() — inspect a frame while inside tick() ──────────────
+depth: 2 frames   steps so far: 30
+  #1 tick     line  4   locals: {}   upvalues: calls=0
+  #2 demo.lua line  9   locals: {"calls":"0","tick":"function","total":"0","i":"1"}
+── run to the end ────────────────────────────────────────────
+steps executed : 158
+result         : 10
+globals.seen   : calls=4 total=10
+── rewind(82) — jump back to step 76 ─────────────────────────
+rewind returned: true
+steps now       : 76  (before: 158)
+result now      : nil  (before: 10)
+globals.seen    : nil  (before: table)
+main locals     : {"calls":"2","tick":"function","total":"3","i":"2"}
+── step/run forward again ────────────────────────────────────
+result         : 10
+globals.seen   : calls=4 total=10
+```
+
+`rewind` rolled back the loop counter, the `total`, the upvalue cell shared with `tick`, and removed the global table `seen` that did not exist yet at step 76. Running forward again produces the same result because the restored state **is** the real state.
+
+## 🚀 Run it
+
+Requires **Node.js 20+**. No install step — zero dependencies.
+
+```sh
+npm test             # 38 tests (node --test)
+npm run demo         # the rewind demo above
+node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
+```
+
+## 🧰 API
+
+```js
+import { createVM } from 'lua54-ts';           // or from './src/index.js'
+
+const vm = createVM(`
+  local n = 0
+  local function inc() n = n + 1; return n end
+  local t = 0
+  for i = 1, 3 do t = t + inc() end
+  return t
+`);
+
+vm.step();               // execute ONE instruction → { op, line, pc, depth, steps, done }
+vm.run({ maxSteps: 1e6 }); // run to completion (throws if the budget is exceeded)
+vm.result;               // 6n  (Lua integers are bigint)
+vm.results;              // [6n] — multiple returns are kept here
+vm.output;               // lines produced by print()
+
+vm.inspect();            // { done, steps, depth, results, frames: [{ name, line, pc, locals, upvalues }] }
+vm.rewind(12);           // roll back 12 instructions (true/false); throws if history is disabled
+vm.history.length;       // snapshots currently kept (bounded by maxHistory, default 2000)
+```
+
+`createVM(source, { name, maxHistory })` — `maxHistory: 0` disables recording (fastest); snapshots are one per executed instruction.
+
+## 🧱 How it works
+
+<img src="assets/flow.svg" alt="Pipeline: Lua source → lexer → parser → bytecode compiler → VM frames (operand stack + local cells). Each step records a snapshot; rewind restores frames, cells, table contents and globals while keeping object identity." width="100%" />
+
+- **`src/lexer.js`** — tokens, line numbers, escapes, long strings/comments, 64-bit integer and float literals (decimal + hex).
+- **`src/parser.js`** — recursive-descent statements + Pratt expressions with Lua precedence and right-associative `..` / `^`.
+- **`src/compiler.js`** — emits stack bytecode (~40 opcodes). Locals live in **cells** so closures capture them by reference; blocks free names at scope exit; numeric `for` creates a fresh loop-variable cell per iteration (Lua 5.4).
+- **`src/vm.js`** — frames, operand stacks, call/return with multiple results, `pcall`/error unwinding, metatables, builtins, and **snapshot/restore**.
+- **`src/values.js`** — value model: `nil`→`null`, integer→`bigint` (64-bit wrap), float→`number`, string, table/closure/native classes.
+- **`bin/lua54-ts.js`** — CLI runner (`--trace` prints every instruction).
+
+**How rewind stays correct:** a snapshot is not a JSON dump. It copies frame descriptors (closure, pc, regs cell references, operand stack), copies each reachable table's *entries map* and metatable, and records every reachable cell's value. Restoring clears and refills the **same table objects**, rewrites the **same cells**, and rebuilds the frame list. Tables created after the snapshot simply become unreachable; references held by closures stay valid.
+
+## 📋 Scope and limits
+
+**Supported (slice #1 subset, Lua 5.4 semantics on the tested cases):**
+
+- Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
+- Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
+- Statements: `local`, `local function`, `function` (global, dotted `a.b.c`, method `a:b`), assignment (multi-target incl. `a, b = f()`), `if/elseif/else`, `while`, `repeat…until`, numeric `for` with step, `do`, `break`, `return` (multiple values).
+- Functions: closures/upvalues (shared cells, per-iteration loop variables), recursion, variable shadowing, `pcall`/`error`/`assert`, multiple return values via `return a, b` and call expansion.
+- Tables/metatables: constructors (`{}`, `{1,2}`, `k = v`, `[k] = v`), integer/float key normalization, `#t` sequence length, `__index` (table or function), `__newindex` (table or function), `__call`, `__tostring`, `setmetatable`/`getmetatable`/`rawget`/`rawset`.
+- Builtins: `print`, `type`, `tostring`, `tonumber`, `error`, `assert`, `pcall`, the metatable/raw helpers above.
+
+**Not yet implemented (honest gaps):**
+
+- **Coroutines**, varargs (`...`), generic `for` (`pairs`/`ipairs`), `goto`/labels, `select`.
+- Standard libraries: **no** `string`, `table`, `math`, `os`, `io` (only the builtins listed above) — no string methods, no pattern matching.
+- No `__eq`/`__lt`/`__le`/`__add`-style arithmetic metamethods (metatables cover indexing/call/tostring only); no `__gc`, weak tables, or GC (host GC handles memory).
+- Float formatting follows JS shortest round-trip (`3.0` prints `3`); error messages are clear but **not byte-identical** to PUC Lua; `tostring(table)` is `"table"`.
+- `rewind` restores VM state, not host I/O: `vm.output` already printed is kept; `print` side effects are not undone.
+- Snapshotting is O(reachable state) per step — fine for debugging and small scripts (default history 2000), not a design for long-running programs with huge heaps.
+
+## 🧨 Tests
+
+```sh
+npm test          # 38 tests, node:test, zero dependencies
+```
+
+- `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
+- `test/parser.test.js` — precedence/associativity shapes, all statement forms, table constructors, explicit slice-1 errors (generic for / varargs / goto).
+- `test/vm.test.js` — Lua 5.4 integer/float subtypes + 64-bit wrap, comparisons, short-circuit, strings, bitwise, tables, metatables, closures/upvalues (incl. per-iteration loop cells), control flow, multiple returns, pcall/error/assert, builtins, methods, runtime errors with line info, `step()`/budget, `inspect()`, host natives.
+- `test/rewind.test.js` — rewind restores pc/locals/done/steps, upvalue cells + globals + deterministic re-run, in-place table rollback with identity preserved, call-stack restoration, pcall/uncaught-error recovery, argument validation, `maxHistory` bounds/clamping, identical re-stepped opcode sequence, tables in upvalues, frames created after the snapshot.
+
+CI runs on Node **20** and **22** and also executes the demo — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+## 🗺️ Next slices
+
+- Coroutines (resumable frames — snapshots already model frames as data), then `string`/`table`/`math` basics.
+- Breakpoints/watchpoints on top of `step()`/`inspect()`, and a `vm.trace()` ring buffer.
+- Run a subset of the official Lua test suite and publish a real pass-rate instead of "subset".
+
+## 📜 License
+
+[MIT](LICENSE) © 2026 Lebyy

@@ -1,0 +1,76 @@
+#!/usr/bin/env node
+// One-command demo of the deeper axis: a running Lua program, stepped, rewound
+// 83 instructions back to the middle of a loop, inspected, and run again.
+
+import { createVM } from './src/index.js';
+
+const source = `
+local calls = 0
+local function tick()
+  calls = calls + 1
+  return calls
+end
+local total = 0
+for i = 1, 4 do
+  total = total + tick()
+end
+seen = { calls = calls, total = total }
+return total
+`;
+
+const rule = (title) => console.log(`\n── ${title} ${'─'.repeat(Math.max(0, 58 - title.length))}`);
+
+const vm = createVM(source, { name: 'demo.lua', maxHistory: 4000 });
+
+// 1. Step until the loop has added the first two ticks (total == 3), record the point,
+//    then keep stepping to the end of the program.
+let mark = null;
+let insideTick = null;
+while (!vm.done) {
+  vm.step();
+  const snap = vm.inspect();
+  if (!insideTick && snap.depth === 2 && snap.frames[snap.depth - 1].name === 'tick') {
+    insideTick = snap;
+  }
+  if (!mark && snap.frames[0].locals.total === '3') {
+    mark = { steps: snap.steps, locals: { ...snap.frames[0].locals } };
+  }
+}
+
+const seen = vm.globals.entries.get('seen');
+console.log('lua54-ts — step() / rewind() demo');
+console.log('(a Lua 5.4 subset VM in plain Node.js, zero dependencies)');
+
+rule('step() — inspect a frame while inside tick()');
+console.log(`depth: ${insideTick.depth} frames   steps so far: ${insideTick.steps}`);
+const shown = [...insideTick.frames].reverse();
+for (let i = 0; i < shown.length; i += 1) {
+  const f = shown[i];
+  const ups = Object.entries(f.upvalues).map(([k, v]) => `${k}=${v}`).join(' ') || '—';
+  console.log(`  #${i + 1} ${f.name.padEnd(8)} line ${String(f.line).padStart(2)}   locals: ${JSON.stringify(f.locals)}   upvalues: ${ups}`);
+}
+console.log('  (tick() closes over the main chunk\'s `calls` cell — that is the upvalue shown above)');
+
+rule('run to the end');
+console.log(`steps executed : ${vm.steps}`);
+console.log(`result         : ${vm.result}`);
+console.log(`globals.seen   : calls=${seen.entries.get('calls')} total=${seen.entries.get('total')}`);
+
+rule(`rewind(${vm.steps - mark.steps}) — jump back to step ${mark.steps}`);
+const before = { steps: vm.steps, result: vm.result, hasSeen: vm.globals.entries.has('seen') };
+const rewound = vm.rewind(vm.steps - mark.steps);
+const back = vm.inspect();
+console.log(`rewind returned: ${rewound}`);
+console.log(`steps now       : ${back.steps}  (before: ${before.steps})`);
+console.log(`result now      : ${vm.result === null ? 'nil' : vm.result}  (before: ${before.result})`);
+console.log(`globals.seen    : ${vm.globals.entries.has('seen') ? 'table' : 'nil'}  (before: ${before.hasSeen ? 'table' : 'nil'})`);
+console.log(`main locals     : ${JSON.stringify(back.frames[0].locals)}`);
+
+rule('step/run forward again — same result, because the restored state is the real state');
+vm.run();
+const seenAgain = vm.globals.entries.get('seen');
+console.log(`result         : ${vm.result}`);
+console.log(`globals.seen   : calls=${seenAgain.entries.get('calls')} total=${seenAgain.entries.get('total')}`);
+console.log('\nWhat was restored: call frames, pc, operand stacks, local cells (upvalues),');
+console.log('table contents and globals — snapshots keep object identity and roll back contents.');
+console.log('This is the axis: neither fengari nor wasmoon exposes stepping + rewind like this.');

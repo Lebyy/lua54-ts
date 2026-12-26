@@ -1,0 +1,25 @@
+{
+  "name": "lua54-ts",
+  "version": "0.1.0",
+  "description": "Lua 5.4 subset VM in plain JavaScript with step() and snapshot rewind() — a deterministic time-travel debugger with zero runtime dependencies.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "bin": {
+    "lua54-ts": "./bin/lua54-ts.js"
+  },
+  "files": ["src", "bin", "assets", "demo.mjs", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "demo": "node demo.mjs",
+    "start": "node bin/lua54-ts.js"
+  },
+  "keywords": ["lua", "lua54", "interpreter", "vm", "bytecode", "debugger", "time-travel", "rewind", "zero-dependency"],
+  "license": "MIT",
+  "author": "Lebyy",
+  "repository": { "type": "git", "url": "git+https://github.com/Lebyy/lua54-ts.git" },
+  "dependencies": {}
+}
