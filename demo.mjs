@@ -101,3 +101,17 @@ const s3 = createVM(`
 s3.run();
 console.log(`varargs+math   : ${s3.results[0]}`);
 console.log(`math.type      : ${s3.results[1]}`);
+
+rule('slice #4 — Lua patterns: find, match, gmatch, gsub');
+const s4 = createVM(`
+  local s = "key=value; other=42"
+  local k, v = string.match(s, "(%w+)=(%w+)")
+  local cleaned = string.gsub(s, ";%s*", " | ")
+  local words = {}
+  for w in string.gmatch(s, "%a+") do words[#words + 1] = w end
+  return k .. "=" .. v, cleaned, #words
+`);
+s4.run();
+console.log(`match          : ${s4.results[0]}`);
+console.log(`gsub           : ${s4.results[1]}`);
+console.log(`gmatch count   : ${s4.results[2]}`);

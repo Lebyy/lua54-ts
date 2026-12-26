@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-73_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-84_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_3-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_4-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -65,6 +65,11 @@ find("charlie"): index 17   (1-based, plain substring)
 ── slice #3 — math, varargs, and select in the same VM ───────
 varargs+math   : 6 over 3 args
 math.type      : integer
+
+── slice #4 — Lua patterns: find, match, gmatch, gsub ────────
+match          : key=value
+gsub           : key=value | other=42
+gmatch count   : 3
 ``` Running forward again produces the same result because the restored state **is** the real state.
 
 ## 🚀 Run it
@@ -72,7 +77,7 @@ math.type      : integer
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 73 tests (node --test)
+npm test             # 84 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -111,7 +116,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 - **`src/parser.js`** — recursive-descent statements + Pratt expressions with Lua precedence and right-associative `..` / `^`.
 - **`src/compiler.js`** — emits stack bytecode (~40 opcodes). Locals live in **cells** so closures capture them by reference; blocks free names at scope exit; numeric `for` creates a fresh loop-variable cell per iteration (Lua 5.4).
 - **`src/vm.js`** — frames, operand stacks, call/return with multiple results, `pcall`/error unwinding, metatables, builtins, and **snapshot/restore**.
-- **`src/stdlib.js`** — the `string`, `table` and `math` libraries plus `pairs`/`ipairs`/`next`/`select` (slices #2–#3).
+- **`src/stdlib.js`** — the `string`, `table` and `math` libraries plus `pairs`/`ipairs`/`next`/`select` (slices #2–#4); **`src/pattern.js`** — the Lua pattern engine.
 - **`src/values.js`** — value model: `nil`→`null`, integer→`bigint` (64-bit wrap), float→`number`, string, table/closure/native classes.
 - **`bin/lua54-ts.js`** — CLI runner (`--trace` prints every instruction).
 
@@ -119,7 +124,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 
 ## 📋 Scope and limits
 
-**Supported (slice #3 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #4 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -128,13 +133,14 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 - Tables/metatables: constructors (`{}`, `{1,2}`, `k = v`, `[k] = v`), integer/float key normalization, `#t` sequence length, `__index` (table or function), `__newindex` (table or function), `__call`, `__tostring`, `setmetatable`/`getmetatable`/`rawget`/`rawset`.
 - Builtins: `print`, `type`, `tostring`, `tonumber` (with base), `error`, `assert`, `pcall`, `pairs`, `ipairs`, `next`, `select`, the metatable/raw helpers above.
 - `math` library: `abs`, `floor`, `ceil`, `max`, `min`, `sqrt`, `fmod`, `modf`, `tointeger`, `type`, `randomseed`, `random` (deterministic xorshift32 when seeded), `pi`, `huge`, `maxinteger`, `mininteger`.
-- `string` library: `len`, `sub`, `upper`, `lower`, `rep`, `reverse`, `byte`, `char`, `format` (`%d %i %u %o %x %X %c %s %q %f %e %g` with width/flags/precision), `find` (plain substring), plus method syntax `("abc"):upper()`.
+- `string` library: `len`, `sub`, `upper`, `lower`, `rep`, `reverse`, `byte`, `char`, `format` (`%d %i %u %o %x %X %c %s %q %f %e %g` with width/flags/precision), `find` (pattern or plain), `match`, `gmatch`, `gsub` (string/table/function replacement, `%0`–`%9`, max count), plus method syntax `("abc"):upper()`.
+- **Lua patterns**: classes `%a %c %d %g %l %p %s %u %w %x %z` and uppercase complements, sets `[...]` / `[^...]` with ranges, quantifiers `* + - ?`, anchors `^`/`$`, captures incl. position captures `()`, back-references `%1`–`%9`, `%bxy`, `%f[set]`.
 - `table` library: `insert`, `remove`, `concat`, `sort` (default or comparator), `unpack`.
 
 **Not yet implemented (honest gaps):**
 
 - **Coroutines**, `goto`/labels, `debug`, `os`, `io`.
-- Standard libraries: **no** `os`, `io`, `debug`; `string` has **no pattern matching** (only plain `find`) and no `gsub`/`gmatch`/`match`; `string.find` does not accept patterns. `math.random` is a deterministic xorshift32 (not the C rand sequence), so seeded numbers differ from PUC Lua.
+- Standard libraries: **no** `os`, `io`, `debug`. `string.format` covers the common conversions, not the full C set. `math.random` is a deterministic xorshift32 (not the C rand sequence), so seeded numbers differ from PUC Lua. Pattern matching is a hand-written engine: it follows Lua 5.4 semantics on the tested cases, but pathological patterns can backtrack slowly and `%f`/`%b` edge cases are only lightly covered.
 - String indexing follows JS UTF-16 code units (so a non-BMP character counts as 2); `char` accepts 0–255. `string.format` supports the common conversions above, not the full C set; `%q` is Lua-ish, not byte-identical.
 - `pairs` iterates in insertion order (deterministic, unlike PUC Lua's arbitrary order); `table.sort` is a stable insertion sort — correct but O(n²) on large tables.
 - No `__eq`/`__lt`/`__le`/`__add`-style arithmetic metamethods (metatables cover indexing/call/tostring only); no `__gc`, weak tables, or GC (host GC handles memory).
@@ -145,7 +151,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 ## 🧨 Tests
 
 ```sh
-npm test          # 73 tests, node:test, zero dependencies
+npm test          # 84 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -154,13 +160,15 @@ npm test          # 73 tests, node:test, zero dependencies
 - `test/rewind.test.js` — rewind restores pc/locals/done/steps, upvalue cells + globals + deterministic re-run, in-place table rollback with identity preserved, call-stack restoration, pcall/uncaught-error recovery, argument validation, `maxHistory` bounds/clamping, identical re-stepped opcode sequence, tables in upvalues, frames created after the snapshot.
 - `test/stdlib.test.js` — `string` (len/sub/upper/lower/rep/reverse/byte/char/format/find, method syntax), `table` (insert/remove/concat/sort/unpack, bounds and type errors), `pairs`/`ipairs`/`next`, and stdlib calls under `rewind`.
 - `test/math.test.js` — `math` (abs/floor/ceil/max/min/sqrt/fmod/modf/tointeger/type/constants, deterministic `randomseed`, argument errors), `tonumber` bases, `tostring` of all value kinds, integral-float formatting.
+- `src/pattern.js` is the slice #4 pattern engine (find/nextMatch/captureValues), tested by `test/pattern.test.js`.
 - `test/varargs.test.js` — `...` in returns/calls/assignments/table constructors, `select('#', ...)` and `select(n, ...)`, fixed params plus `...`, nested frames, rewind across vararg frames, parse-time `...` outside a vararg function, and the nested multi-value marker regression.
+- `test/pattern.test.js` — `find` (pattern/plain/init/captures/position captures), `match`, classes/sets/ranges/complements, quantifiers (greedy/lazy/optional/plus), back-references, `%b`/`%f`, `gmatch` iteration, `gsub` with string/table/function replacements and max count, malformed-pattern errors, patterns under `rewind`.
 
 CI runs on Node **20** and **22** and also executes the demo — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ## 🗺️ Next slices
 
-- Coroutines (resumable frames — snapshots already model frames as data), then pattern matching in `string` and `os`/`io` basics.
+- Coroutines (resumable frames — snapshots already model frames as data), then `os`/`io` basics and `utf8`.
 - Breakpoints/watchpoints on top of `step()`/`inspect()`, and a `vm.trace()` ring buffer.
 - Run a subset of the official Lua test suite and publish a real pass-rate instead of "subset".
 

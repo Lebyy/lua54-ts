@@ -2,7 +2,8 @@
 // Everything here is plain JS over the VM's existing value model (strings are
 // JS strings, so byte offsets are UTF-8 byte offsets computed on demand).
 
-import { LuaTable, LuaNative, LuaRuntimeError, multi, luaType } from './values.js';
+import { LuaTable, LuaClosure, LuaNative, LuaRuntimeError, multi, luaType } from './values.js';
+import * as pat from './pattern.js';
 
 /* ------------------------------------------------------------ helpers */
 
@@ -202,22 +203,112 @@ export function installStringLibrary(vm) {
     return out;
   });
 
+  const patternErr = (e) => {
+    if (e instanceof pat.LuaPatternError) throw new LuaRuntimeError(`malformed pattern (${e.message})`);
+    throw e;
+  };
+
   def('find', (self, args) => {
     const s = checkString(args, 0, 'find');
-    const pat = checkString(args, 1, 'find');
+    const p = checkString(args, 1, 'find');
     const init = checkInt(args, 2, 'find', 1);
     const plain = args[3] !== undefined && args[3] !== null && isCont(args[3]);
-    const start = byteStart(init, s.length, 'find');
-    const idx = s.indexOf(pat, start);
-    if (idx < 0) return multi();
-    const from = idx + 1;
-    const to = from + pat.length - 1;
-    void plain;
-    return multi(BigInt(from), BigInt(to));
+    let m;
+    try { m = pat.find(s, p, init, plain); } catch (e) { patternErr(e); }
+    if (!m) return multi();
+    const caps = pat.captureValues(s, m);
+    return multi(BigInt(m.start + 1), BigInt(m.end), ...caps);
+  });
+
+  def('match', (self, args) => {
+    const s = checkString(args, 0, 'match');
+    const p = checkString(args, 1, 'match');
+    const init = checkInt(args, 2, 'match', 1);
+    let m;
+    try { m = pat.find(s, p, init, false); } catch (e) { patternErr(e); }
+    if (!m) return multi();
+    if (m.captures.length === 0) return s.slice(m.start, m.end);
+    return multi(...pat.captureValues(s, m));
+  });
+
+  def('gmatch', (self, args) => {
+    const s = checkString(args, 0, 'gmatch');
+    const p = checkString(args, 1, 'gmatch');
+    let pos = 0;
+    const iter = new LuaNative('gmatch_iter', (vm2) => {
+      let r;
+      try { r = pat.nextMatch(s, p, pos); } catch (e) { patternErr(e); }
+      if (!r) return multi();
+      pos = r.nextPos;
+      if (r.m.captures.length === 0) return s.slice(r.m.start, r.m.end);
+      return multi(...pat.captureValues(s, r.m));
+    });
+    return iter;
+  });
+
+  def('gsub', (self, args) => {
+    const s = checkString(args, 0, 'gsub');
+    const p = checkString(args, 1, 'gsub');
+    const repl = args[2];
+    const maxN = args[3] === undefined ? Infinity : checkInt(args, 3, 'gsub');
+    let out = '';
+    let pos = 0;
+    let count = 0;
+    for (;;) {
+      if (count >= maxN) break;
+      let r;
+      try { r = pat.nextMatch(s, p, pos); } catch (e) { patternErr(e); }
+      if (!r) break;
+      const { m } = r;
+      out += s.slice(pos, m.start);
+      const caps = pat.captureValues(s, m);
+      let value;
+      if (typeof repl === 'string' || typeof repl === 'bigint' || typeof repl === 'number') {
+        value = expandReplacement(String(repl), s, m);
+      } else if (repl instanceof LuaTable) {
+        const key = caps.length ? caps[0] : s.slice(m.start, m.end);
+        const got = self.getTable(repl, key);
+        value = got === null || got === undefined ? s.slice(m.start, m.end) : self.tostring(got);
+      } else if (repl instanceof LuaClosure || repl instanceof LuaNative) {
+        const got = self.callSync(repl, m.captures.length ? caps : [s.slice(m.start, m.end)]);
+        value = got === null || got === undefined || got === false ? s.slice(m.start, m.end) : self.tostring(got);
+      } else {
+        throw argError(3, 'gsub', 'string/function/table expected');
+      }
+      out += value;
+      count += 1;
+      pos = r.nextPos;
+      if (pos > s.length) break;
+    }
+    out += s.slice(pos);
+    return multi(out, BigInt(count));
   });
 
   vm.globals.entries.set('string', lib);
   return lib;
+}
+
+function expandReplacement(repl, s, m) {
+  let out = '';
+  for (let i = 0; i < repl.length; i += 1) {
+    const ch = repl[i];
+    if (ch !== '%') { out += ch; continue; }
+    const nx = repl[i + 1];
+    if (nx === undefined) throw new LuaRuntimeError("invalid use of '%' in replacement string");
+    if (nx === '%') { out += '%'; i += 1; continue; }
+    if (nx >= '0' && nx <= '9') {
+      if (nx === '0') { out += s.slice(m.start, m.end); i += 1; continue; }
+      if (m.captures.length === 0 && nx === '1') { out += s.slice(m.start, m.end); i += 1; continue; }
+      const cap = m.captures[Number(nx) - 1];
+      if (!cap) throw new LuaRuntimeError(`invalid capture index %${nx}`);
+      out += cap.pos ? String(cap.start + 1) : s.slice(cap.start, cap.end);
+      i += 1;
+      continue;
+    }
+    out += nx;
+    i += 1;
+  }
+  return out;
 }
 
 function pad(text, flags, width) {
