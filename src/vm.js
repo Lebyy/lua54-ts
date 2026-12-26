@@ -12,6 +12,13 @@ const INT64_MIN = -(2n ** 63n);
 const INT64_MAX = 2n ** 63n - 1n;
 const wrap = (n) => BigInt.asIntN(64, n);
 
+// Stack marker carrying the number of values produced by a multi-value
+// expression (`...` or a call used as the last argument). Keeping the count on
+// the stack instead of in a frame field makes nested calls safe.
+export class MultiMarker {
+  constructor(count) { this.count = count; }
+}
+
 export function createVM(source, options = {}) {
   const proto = compile(source, { chunkName: options.name });
   return new LuaVM(proto, options);
@@ -40,7 +47,10 @@ export class LuaVM {
     for (let i = 0; i < proto.params.length; i += 1) {
       regs[i].value = args[i] === undefined ? null : args[i];
     }
-    return { closure, proto, pc: 0, regs, stack: [], want: 0, pendingCount: null };
+    return {
+      closure, proto, pc: 0, regs, stack: [], want: 0,
+      varargs: args.slice(proto.params.length),
+    };
   }
 
   /* --------------------------------------------------------- execution */
@@ -190,22 +200,53 @@ export class LuaVM {
         break;
       }
       case 'CALL': {
-        const args = stack.splice(stack.length - a, a);
+        // A negative a means the last argument came from a multi-value
+        // expression; its count sits in a marker on the stack right above the
+        // fixed arguments, so nested calls cannot clobber it.
+        let argc = a;
+        if (a < 0) {
+          const fixed = -a - 1;
+          const marker = stack[stack.length - 1];
+          if (!(marker instanceof MultiMarker)) throw new LuaRuntimeError('missing multi-value marker');
+          stack.length -= 1;
+          argc = fixed + marker.count;
+        }
+        const args = stack.splice(stack.length - argc, argc);
         const fn = pop();
         this.callValue(fn, args, b, frame);
         break;
       }
+      case 'VARARG': {
+        const vs = frame.varargs || [];
+        for (const v of vs) push(v);
+        push(new MultiMarker(vs.length));
+        break;
+      }
+      case 'TAPPEND': {
+        // layout: table, values..., marker(count)
+        const marker = stack[stack.length - 1];
+        if (!(marker instanceof MultiMarker)) throw new LuaRuntimeError('missing multi-value marker');
+        stack.pop();
+        const count = marker.count;
+        const vals = stack.splice(stack.length - count, count);
+        const t = pop();
+        for (let i = 0; i < vals.length; i += 1) this.setTable(t, BigInt(a + i), vals[i]);
+        push(t);
+        break;
+      }
       case 'ADJUST': {
         const n = a;
-        const c = frame.pendingCount ?? 0;
+        const marker = stack[stack.length - 1];
+        if (!(marker instanceof MultiMarker)) throw new LuaRuntimeError('missing multi-value marker');
+        stack.pop();
+        const c = marker.count;
         if (c < n) for (let i = 0; i < n - c; i += 1) push(null);
         else if (c > n) for (let i = 0; i < c - n; i += 1) pop();
-        frame.pendingCount = n;
-        break;
+        break; // marker consumed; exactly n values remain on the stack
       }
       case 'RET': {
         let results;
-        if (a === -1) results = stack.slice();
+        if (a === -1) results = stack.filter((v) => !(v instanceof MultiMarker));
         else results = stack.splice(stack.length - a, a);
         this.frames.pop();
         if (this.frames.length === 0) {
@@ -224,13 +265,14 @@ export class LuaVM {
   }
 
   pushResults(frame, results, want) {
-    frame.pendingCount = results.length;
-    if (want === 0) return;
     if (want > 0) {
       for (let i = 0; i < want; i += 1) frame.stack.push(results[i] === undefined ? null : results[i]);
-    } else {
-      for (const r of results) frame.stack.push(r === undefined ? null : r);
+      return;
     }
+    if (want === 0) return; // statement position: discard
+    // want < 0: the caller needs the true count — marker goes on top
+    for (const r of results) frame.stack.push(r === undefined ? null : r);
+    frame.stack.push(new MultiMarker(results.length));
   }
 
   callValue(fn, args, want, caller) {
@@ -523,7 +565,6 @@ export class LuaVM {
         regs: [...f.regs],
         stack: [...f.stack],
         want: f.want,
-        pendingCount: f.pendingCount,
       };
     });
     for (const [k, v] of this.globals.entries) { visit(k); visit(v); }
@@ -555,7 +596,6 @@ export class LuaVM {
       regs: [...f.regs],
       stack: [...f.stack],
       want: f.want,
-      pendingCount: f.pendingCount,
     }));
     this.steps = snap.steps;
     this.done = snap.done;

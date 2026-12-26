@@ -59,6 +59,8 @@ export function formatNumber(v) {
   if (Number.isNaN(v)) return 'nan';
   if (v === Infinity) return 'inf';
   if (v === -Infinity) return '-inf';
+  if (Object.is(v, -0)) return '-0.0';
+  if (Number.isInteger(v) && Math.abs(v) < 1e15) return `${v}.0`; // Lua floats: 3.0 prints "3.0"
   return String(v);
 }
 

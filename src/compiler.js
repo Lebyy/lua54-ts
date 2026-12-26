@@ -5,11 +5,12 @@
 import { parse, LuaSyntaxError } from './parser.js';
 
 class FuncState {
-  constructor(parent, name, params = []) {
+  constructor(parent, name, params = [], isVararg = false) {
     this.parent = parent;
     this.proto = {
       name: name || null,
       params: [...params],
+      isVararg: !!isVararg,
       code: [],
       consts: [],
       nslots: 0,
@@ -78,7 +79,7 @@ class FuncState {
 
 export function compile(source, { chunkName = '<chunk>' } = {}) {
   const ast = parse(source);
-  const fs = new FuncState(null, chunkName, []);
+  const fs = new FuncState(null, chunkName, [], ast.isVararg);
   compileBlock(fs, ast.body);
   fs.emit('RET', 0, 0, 0);
   fs.proto.nslots = Math.max(fs.maxSlot, fs.nextSlot, fs.proto.params.length);
@@ -129,8 +130,8 @@ function evalExprsToTemps(fs, exprs, need, line) {
   const last = exprs[m - 1];
   const tailWant = need - (m - 1);
   if (tailWant > 0) {
-    if (last.type === 'Call' || last.type === 'MethodCall') {
-      compileCallExpr(fs, last, -1);
+    if (isMultiExpr(last)) {
+      compileMultiExpr(fs, last, -1, line);
       fs.emit('ADJUST', tailWant, 0, line);
       for (let idx = need - 1; idx >= m - 1; idx -= 1) fs.emit('SETLOCAL', temps[idx], 0, line);
     } else {
@@ -148,12 +149,38 @@ function evalExprsToTemps(fs, exprs, need, line) {
   return temps;
 }
 
+function isMultiExpr(e) {
+  return !!e && (e.type === 'Call' || e.type === 'MethodCall' || e.type === 'Vararg');
+}
+
+// Compile an expression that can expand to several values (call or `...`).
+// want = -1 keeps all values on the stack and records the count in
+// frame.pendingCount; want >= 0 adjusts the stack to exactly that many.
+function compileMultiExpr(fs, expr, want, line) {
+  if (expr.type === 'Vararg') {
+    fs.emit('VARARG', 0, 0, expr.line || line);
+    if (want >= 0) fs.emit('ADJUST', want, 0, expr.line || line);
+    return;
+  }
+  compileCallExpr(fs, expr, want);
+}
+
 function compileCallExpr(fs, expr, nres) {
   const line = expr.line || 0;
   if (expr.type === 'Call') {
     compileExpr(fs, expr.fn);
-    for (const arg of expr.args) compileExpr(fs, arg);
-    fs.emit('CALL', expr.args.length, nres, line);
+    let argc = expr.args.length;
+    for (let i = 0; i < expr.args.length; i += 1) {
+      const arg = expr.args[i];
+      if (i === expr.args.length - 1 && isMultiExpr(arg)) {
+        compileMultiExpr(fs, arg, -1, line);
+        // negative argc = pendingCount + (-argc - 1) fixed arguments
+        argc = -(i + 1);
+      } else {
+        compileExpr(fs, arg);
+      }
+    }
+    fs.emit('CALL', argc, nres, line);
     return;
   }
   if (expr.type === 'MethodCall') {
@@ -162,8 +189,17 @@ function compileCallExpr(fs, expr, nres) {
     fs.emit('CONST', fs.addConst({ kind: 'string', value: expr.method }), 0, line);
     fs.emit('GETTABLE', 0, 0, line); // stack: [object, function]
     fs.emit('SWAP', 0, 0, line); // -> [function, object(self)]
-    for (const arg of expr.args) compileExpr(fs, arg);
-    fs.emit('CALL', expr.args.length + 1, nres, line);
+    let argc = expr.args.length + 1;
+    for (let i = 0; i < expr.args.length; i += 1) {
+      const arg = expr.args[i];
+      if (i === expr.args.length - 1 && isMultiExpr(arg)) {
+        compileMultiExpr(fs, arg, -1, line);
+        argc = -(i + 2); // pendingCount plus self and the earlier args
+      } else {
+        compileExpr(fs, arg);
+      }
+    }
+    fs.emit('CALL', argc, nres, line);
     return;
   }
   throw new LuaSyntaxError('call expected', line);
@@ -330,7 +366,7 @@ function compileStmt(fs, stmt) {
       fs.emit('GETLOCAL', fSlot, 0, line);
       fs.emit('GETLOCAL', sSlot, 0, line);
       fs.emit('GETLOCAL', cSlot, 0, line);
-      fs.emit('CALL', 2, stmt.names.length, line);
+      fs.emit('CALL', 2, -1, line);
       fs.emit('ADJUST', stmt.names.length, 0, line);
       const varSlots = [];
       for (let i = 0; i < stmt.names.length; i += 1) varSlots.push(fs.allocSlot());
@@ -365,8 +401,9 @@ function compileStmt(fs, stmt) {
     case 'Return': {
       if (stmt.exprs.length === 0) {
         fs.emit('RET', 0, 0, line);
-      } else if (stmt.exprs.length === 1 && (stmt.exprs[0].type === 'Call' || stmt.exprs[0].type === 'MethodCall')) {
-        compileCallExpr(fs, stmt.exprs[0], -1);
+      } else if (isMultiExpr(stmt.exprs[stmt.exprs.length - 1])) {
+        for (let i = 0; i < stmt.exprs.length - 1; i += 1) compileExpr(fs, stmt.exprs[i]);
+        compileMultiExpr(fs, stmt.exprs[stmt.exprs.length - 1], -1, line);
         fs.emit('RET', -1, 0, line);
       } else {
         for (const expr of stmt.exprs) compileExpr(fs, expr);
@@ -412,7 +449,7 @@ function storeTarget(fs, target, emitValue, line) {
 }
 
 function compileFunction(parent, fnNode, nameHint) {
-  const fs = new FuncState(parent, fnNode.name || nameHint || null, fnNode.params);
+  const fs = new FuncState(parent, fnNode.name || nameHint || null, fnNode.params, fnNode.isVararg);
   compileBlock(fs, fnNode.body.body);
   fs.emit('RET', 0, 0, fnNode.line || 0);
   fs.proto.nslots = Math.max(fs.maxSlot, fs.nextSlot, fnNode.params.length);
@@ -469,9 +506,15 @@ function compileExpr(fs, expr) {
     case 'Table': {
       fs.emit('NEWTABLE', 0, 0, line);
       for (let i = 0; i < expr.array.length; i += 1) {
-        fs.emit('CONST', constInt(fs, i + 1), 0, line);
-        compileExpr(fs, expr.array[i]);
-        fs.emit('SETTABLE', 0, 0, expr.array[i].line || line); // leaves table
+        const item = expr.array[i];
+        if (i === expr.array.length - 1 && isMultiExpr(item)) {
+          compileMultiExpr(fs, item, -1, line);
+          fs.emit('TAPPEND', i + 1, 0, item.line || line);
+        } else {
+          fs.emit('CONST', constInt(fs, i + 1), 0, line);
+          compileExpr(fs, item);
+          fs.emit('SETTABLE', 0, 0, item.line || line); // leaves table
+        }
       }
       for (const field of expr.fields) {
         if (field.key.type === 'String') {
@@ -499,6 +542,10 @@ function compileExpr(fs, expr) {
     case 'Call':
     case 'MethodCall':
       compileCallExpr(fs, expr, 1);
+      break;
+    case 'Vararg':
+      fs.emit('VARARG', 0, 0, line);
+      fs.emit('ADJUST', 1, 0, line);
       break;
     default:
       throw new LuaSyntaxError(`unsupported expression ${expr.type}`, line);

@@ -48,9 +48,9 @@ test('parser: table constructors', () => {
   assert.equal(t.fields[0].key.value, 'a');
 });
 
-test('parser: slice-1 limits are explicit errors', () => {
+test('parser: remaining limits are explicit errors', () => {
   assert.equal(parse('for k, v in pairs(t) do end').body[0].type, 'ForIn');
-  assert.throws(() => parse('local function f(...) end'), /varargs/);
+  assert.equal(parse('local function f(...) end').body[0].func.isVararg, true);
   assert.throws(() => parse('goto done'), /goto/);
   assert.throws(() => parse('x ='), LuaSyntaxError);
   assert.throws(() => parse('local = 1'), LuaSyntaxError);

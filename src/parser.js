@@ -1,5 +1,5 @@
 // Lua 5.4 parser — recursive descent + Pratt expressions.
-// Slice #1: no generic `for`, no varargs, no labels/goto, no multiple returns.
+// Slice #3: generic `for` and varargs are in; still no labels/goto.
 
 import { tokenize, LuaSyntaxError } from './lexer.js';
 
@@ -192,22 +192,26 @@ export function parse(source) {
     return exprs;
   }
 
+  const varargStack = [true]; // the main chunk is vararg
+
   function parseFunctionBody(methodName, line) {
     expectOp('(');
     const params = [];
+    let isVararg = false;
     if (methodName) params.push('self');
     if (!isOp(')')) {
-      if (isOp('...')) throw new LuaSyntaxError('varargs are not supported in slice #1', peek().line);
-      params.push(expect('name').value);
-      while (acceptOp(',')) {
-        if (isOp('...')) throw new LuaSyntaxError('varargs are not supported in slice #1', peek().line);
+      for (;;) {
+        if (isOp('...')) { next(); isVararg = true; break; }
         params.push(expect('name').value);
+        if (!acceptOp(',')) break;
       }
     }
     expectOp(')');
+    varargStack.push(isVararg);
     const body = parseBlock();
+    varargStack.pop();
     expect('keyword', 'end');
-    return { type: 'Function', params, body, name: methodName || null, line };
+    return { type: 'Function', params, isVararg, body, name: methodName || null, line };
   }
 
   function parseExpr(limit = 0) {
@@ -245,7 +249,11 @@ export function parse(source) {
         return parseFunctionBody(null, t.line);
       }
     }
-    if (isOp('...')) throw new LuaSyntaxError('varargs are not supported in slice #1', t.line);
+    if (isOp('...')) {
+      if (!varargStack[varargStack.length - 1]) throw new LuaSyntaxError("cannot use '...' outside a vararg function", t.line);
+      next();
+      return { type: 'Vararg', line: t.line };
+    }
     if (isOp('{')) return parseTable();
     return parsePrefixExpr();
   }
@@ -334,7 +342,7 @@ export function parse(source) {
 
   const chunk = parseBlock();
   expect('eof');
-  return { type: 'Chunk', body: chunk.body };
+  return { type: 'Chunk', body: chunk.body, isVararg: true };
 }
 
 export { LuaSyntaxError };

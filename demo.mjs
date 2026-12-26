@@ -87,3 +87,17 @@ const lib = createVM(`
 lib.run();
 console.log(`sorted+joined  : ${lib.results[0]}`);
 console.log(`find("charlie"): index ${lib.results[1]}   (1-based, plain substring)`);
+
+rule('slice #3 — math, varargs, and select in the same VM');
+const s3 = createVM(`
+  local function total(...)
+    local sum = 0
+    for _, v in ipairs({...}) do sum = sum + math.floor(v) end
+    return sum, select('#', ...)
+  end
+  local sum, count = total(1.9, 2.1, 3.7)
+  return string.format("%d over %d args", sum, count), math.type(math.floor(3.5))
+`);
+s3.run();
+console.log(`varargs+math   : ${s3.results[0]}`);
+console.log(`math.type      : ${s3.results[1]}`);

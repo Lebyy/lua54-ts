@@ -128,7 +128,7 @@ test('multiple returns, multiple assignment and calls in tail position', () => {
     local function first() return pair() end
     return a, b, x, y, z, w, first()
   `);
-  assert.deepEqual(vm.results, [1n, 2n, 20n, 10n, null, null, 1n]);
+  assert.deepEqual(vm.results, [1n, 2n, 20n, 10n, null, null, 1n, 2n, 3n]);
   assert.deepEqual(run('local function none() end\nlocal a, b = none()\nreturn a, b').results, [null, null]);
 });
 

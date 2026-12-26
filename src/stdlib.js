@@ -363,4 +363,118 @@ export function installStdlib(vm) {
   installStringLibrary(vm);
   installTableLibrary(vm);
   installIterators(vm);
+  installMathLibrary(vm);
+  installSelect(vm);
+}
+
+/* ----------------------------------------------------------- math lib */
+
+const toBigInt = (v) => (typeof v === 'bigint' ? v : typeof v === 'number' && Number.isInteger(v) ? BigInt(v) : null);
+
+export function installMathLibrary(vm) {
+  const lib = new LuaTable();
+  const def = (name, fn) => lib.entries.set(name, new LuaNative(name, fn));
+
+  const num = (args, i, name) => {
+    const v = args[i];
+    if (typeof v === 'bigint' || typeof v === 'number') return v;
+    throw argError(i + 1, name, 'number expected, got ' + luaType(v));
+  };
+  const asFloat = (v) => (typeof v === 'bigint' ? Number(v) : v);
+
+  def('abs', (self, args) => {
+    const v = num(args, 0, 'abs');
+    return typeof v === 'bigint' ? (v < 0n ? -v : v) : Math.abs(v);
+  });
+  def('floor', (self, args) => {
+    const v = num(args, 0, 'floor');
+    return typeof v === 'bigint' ? v : BigInt(Math.floor(v));
+  });
+  def('ceil', (self, args) => {
+    const v = num(args, 0, 'ceil');
+    return typeof v === 'bigint' ? v : BigInt(Math.ceil(v));
+  });
+  def('sqrt', (self, args) => Math.sqrt(asFloat(num(args, 0, 'sqrt'))));
+  def('max', (self, args) => {
+    if (args.length === 0) throw argError(1, 'max', 'value expected');
+    let best = num(args, 0, 'max');
+    for (let i = 1; i < args.length; i += 1) if (vm.less(best, num(args, i, 'max'))) best = args[i];
+    return best;
+  });
+  def('min', (self, args) => {
+    if (args.length === 0) throw argError(1, 'min', 'value expected');
+    let best = num(args, 0, 'min');
+    for (let i = 1; i < args.length; i += 1) if (vm.less(num(args, i, 'min'), best)) best = args[i];
+    return best;
+  });
+  def('fmod', (self, args) => {
+    const a = asFloat(num(args, 0, 'fmod'));
+    const b = asFloat(num(args, 1, 'fmod'));
+    if (b === 0) return Number.isNaN(a) ? NaN : a;
+    return a - Math.trunc(a / b) * b; // C fmod: remainder with the sign of a
+  });
+  def('modf', (self, args) => {
+    const v = asFloat(num(args, 0, 'modf'));
+    if (!Number.isFinite(v)) return multi(v, 0);
+    const intPart = Math.trunc(v);
+    return multi(typeof args[0] === 'bigint' ? args[0] : intPart, v - intPart);
+  });
+  def('tointeger', (self, args) => {
+    const v = args[0];
+    if (typeof v === 'bigint') return v;
+    if (typeof v === 'number' && Number.isInteger(v)) return BigInt(v);
+    return null;
+  });
+  def('type', (self, args) => {
+    const v = args[0];
+    if (typeof v === 'bigint') return 'integer';
+    if (typeof v === 'number') return 'float';
+    return null;
+  });
+
+  let seed = 0x9e3779b9;
+  const next = () => {
+    // xorshift32 — deterministic, same sequence on every platform
+    seed ^= seed << 13; seed >>>= 0;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5; seed >>>= 0;
+    return seed / 0x100000000;
+  };
+  def('randomseed', (self, args) => {
+    const v = args[0] === undefined ? 0 : args[0];
+    seed = (Number(typeof v === 'bigint' ? v : Math.trunc(v)) >>> 0) || 1;
+    return null;
+  });
+  def('random', (self, args) => {
+    if (args.length === 0) return next();
+    if (args.length === 1) {
+      const m = checkInt(args, 0, 'random');
+      if (m < 1) throw argError(1, 'random', 'interval is empty');
+      return BigInt(Math.floor(next() * m) + 1);
+    }
+    const lo = checkInt(args, 0, 'random');
+    const hi = checkInt(args, 1, 'random');
+    if (lo > hi) throw argError(2, 'random', 'interval is empty');
+    return BigInt(Math.floor(next() * (hi - lo + 1)) + lo);
+  });
+
+  lib.entries.set('pi', Math.PI);
+  lib.entries.set('huge', Infinity);
+  lib.entries.set('maxinteger', 2n ** 63n - 1n);
+  lib.entries.set('mininteger', -(2n ** 63n));
+  vm.globals.entries.set('math', lib);
+  return lib;
+}
+
+export function installSelect(vm) {
+  vm.globals.entries.set('select', new LuaNative('select', (self, args) => {
+    const first = args[0];
+    const rest = args.slice(1);
+    if (first === '#') return BigInt(rest.length);
+    const n = Number(first);
+    if (typeof first !== 'number' && typeof first !== 'bigint') throw argError(1, 'select', 'number expected');
+    if (n === 0) throw argError(1, 'select', 'index out of range');
+    if (n > 0) return multi(...rest.slice(n - 1));
+    return multi(...rest.slice(rest.length + n));
+  }));
 }
