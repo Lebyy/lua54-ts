@@ -1,0 +1,366 @@
+// Slice #2: the `string` and `table` libraries, plus pairs/ipairs/next.
+// Everything here is plain JS over the VM's existing value model (strings are
+// JS strings, so byte offsets are UTF-8 byte offsets computed on demand).
+
+import { LuaTable, LuaNative, LuaRuntimeError, multi, luaType } from './values.js';
+
+/* ------------------------------------------------------------ helpers */
+
+function argError(n, name, message) {
+  return new LuaRuntimeError(`bad argument #${n} to '${name}' (${message})`);
+}
+
+function checkString(args, i, name) {
+  const v = args[i];
+  if (typeof v === 'string') return v;
+  if (typeof v === 'bigint' || typeof v === 'number') return String(v);
+  throw argError(i + 1, name, 'string expected, got ' + luaType(v));
+}
+
+function checkTable(args, i, name) {
+  const v = args[i];
+  if (v instanceof LuaTable) return v;
+  throw argError(i + 1, name, 'table expected, got ' + luaType(v));
+}
+
+function checkNumber(args, i, name) {
+  const v = args[i];
+  if (typeof v === 'bigint' || typeof v === 'number') return v;
+  throw argError(i + 1, name, 'number expected, got ' + luaType(v));
+}
+
+function checkInt(args, i, name, def) {
+  const v = args[i];
+  if (v === undefined || v === null) {
+    if (def !== undefined) return def;
+    throw argError(i + 1, name, 'number expected, got nil');
+  }
+  const n = typeof v === 'bigint' ? Number(v) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n)) throw argError(i + 1, name, 'number expected');
+  return Math.trunc(n);
+}
+
+const isCont = (c) => c !== null && c !== undefined && c !== false;
+
+/* --------------------------------------------------- string <-> bytes */
+
+// Strings are JS strings, so indices and lengths are UTF-16 code units.
+// char(0..255) and byte() round-trip for every code unit; non-BMP characters
+// count as two units. Documented in the README limits.
+function toBytes(s) {
+  const out = new Array(s.length);
+  for (let i = 0; i < s.length; i += 1) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+function fromBytes(bytes) {
+  return String.fromCharCode(...bytes);
+}
+
+// 1-based Lua byte index → 0-based byte offset, clamped like Lua's posrelat.
+function byteStart(i, len, name) {
+  if (i === 0) return 0;
+  if (i < 0) return Math.max(len + i, 0);
+  return Math.min(i - 1, len);
+}
+
+/* --------------------------------------------------------- string lib */
+
+export function installStringLibrary(vm) {
+  const lib = new LuaTable();
+  const def = (name, fn) => lib.entries.set(name, new LuaNative(name, fn));
+
+  def('len', (self, args) => BigInt(toBytes(checkString(args, 0, 'len')).length));
+
+  def('sub', (self, args) => {
+    const s = checkString(args, 0, 'sub');
+    const bytes = toBytes(s);
+    const len = bytes.length;
+    const i = checkInt(args, 1, 'sub');
+    const j = checkInt(args, 2, 'sub', -1);
+    const from = byteStart(i, len, 'sub');
+    let to = j < 0 ? len + j : Math.min(j - 1, len - 1);
+    if (from > to || from >= len) return '';
+    to = Math.min(to, len - 1);
+    return fromBytes(bytes.slice(from, to + 1));
+  });
+
+  def('upper', (self, args) => checkString(args, 0, 'upper').toUpperCase());
+  def('lower', (self, args) => checkString(args, 0, 'lower').toLowerCase());
+
+  def('rep', (self, args) => {
+    const s = checkString(args, 0, 'rep');
+    const n = checkInt(args, 1, 'rep');
+    if (n <= 0) return '';
+    const sep = args[2] === undefined ? '' : checkString(args, 2, 'rep');
+    return Array.from({ length: n }, () => s).join(sep);
+  });
+
+  def('reverse', (self, args) => fromBytes(toBytes(checkString(args, 0, 'reverse')).reverse()));
+
+  def('byte', (self, args) => {
+    const bytes = toBytes(checkString(args, 0, 'byte'));
+    const len = bytes.length;
+    const i = checkInt(args, 1, 'byte', 1);
+    const j = checkInt(args, 2, 'byte', i);
+    const from = byteStart(i, len, 'byte');
+    const to = Math.min(j < 0 ? len + j : j - 1, len - 1);
+    const out = [];
+    for (let k = from; k <= to; k += 1) out.push(BigInt(bytes[k]));
+    if (out.length === 0) return multi();
+    if (out.length === 1) return out[0];
+    return multi(...out);
+  });
+
+  def('char', (self, args) => {
+    const bytes = args.map((v, idx) => {
+      const n = checkInt(args, idx, 'char');
+      if (n < 0 || n > 255) throw argError(idx + 1, 'char', 'value out of range');
+      return n;
+    });
+    return fromBytes(bytes);
+  });
+
+  def('format', (self, args) => {
+    const fmt = checkString(args, 0, 'format');
+    let out = '';
+    let argi = 1;
+    let i = 0;
+    while (i < fmt.length) {
+      const ch = fmt[i];
+      if (ch !== '%') { out += ch; i += 1; continue; }
+      if (fmt[i + 1] === '%') { out += '%'; i += 2; continue; }
+      const m = /^%([-+ #0]*)(\d*)(?:\.(\d+))?([diouxXeEfgGqsc])/.exec(fmt.slice(i));
+      if (!m) throw new LuaRuntimeError(`invalid conversion in 'format' at '%${fmt.slice(i + 1, i + 2)}'`);
+      const [, flags, width, precision, conv] = m;
+      const v = args[argi];
+      argi += 1;
+      i += m[0].length;
+      switch (conv) {
+        case 'd': case 'i': {
+          const n = checkNumber([v], 0, 'format');
+          let text = typeof n === 'bigint' ? n.toString() : String(Math.trunc(Number(n)));
+          if (precision !== undefined) text = text.padStart(Number(precision), '0');
+          const zero = flags.includes('0') && !flags.includes('-');
+          if (zero && width && text.length < Number(width)) {
+            const sign = text.startsWith('-') ? '-' : '';
+            const digits = sign ? text.slice(1) : text;
+            const fill = Number(width) - text.length;
+            out += sign + digits.padStart(digits.length + fill, '0');
+          } else {
+            out += pad(text, flags, width);
+          }
+          break;
+        }
+        case 'u': {
+          const n = checkNumber([v], 0, 'format');
+          out += pad(String(BigInt.asUintN(64, BigInt(n))), flags, width);
+          break;
+        }
+        case 'o': {
+          const n = checkNumber([v], 0, 'format');
+          out += pad((n < 0 ? BigInt.asUintN(64, BigInt(n)) : BigInt(n)).toString(8), flags, width);
+          break;
+        }
+        case 'x': case 'X': {
+          const n = checkNumber([v], 0, 'format');
+          let text = (n < 0 ? BigInt.asUintN(64, BigInt(n)) : BigInt(n)).toString(16);
+          if (conv === 'X') text = text.toUpperCase();
+          if (flags.includes('#')) text = (conv === 'X' ? '0X' : '0x') + text;
+          out += pad(text, flags, width);
+          break;
+        }
+        case 'c': {
+          const n = checkInt([v], 0, 'format');
+          out += String.fromCharCode(n);
+          break;
+        }
+        case 's': {
+          let text = v === null || v === undefined ? 'nil' : vm.tostring(v);
+          if (precision !== undefined) text = text.slice(0, Number(precision));
+          out += pad(text, flags, width);
+          break;
+        }
+        case 'q': {
+          const text = v === null || v === undefined ? 'nil' : typeof v === 'string' ? quote(v) : vm.tostring(v);
+          out += text;
+          break;
+        }
+        default: {
+          let num = Number(checkNumber([v], 0, 'format'));
+          if (conv === 'e' || conv === 'E' || conv === 'g' || conv === 'G') {
+            let text = num.toExponential(Number(precision ?? 6));
+            if (conv === 'g' || conv === 'G') text = String(Number(num.toPrecision(Number(precision ?? 6))));
+            out += pad(conv === 'E' || conv === 'G' ? text.toUpperCase() : text, flags, width);
+          } else {
+            let text = num.toFixed(Number(precision ?? 6));
+            out += pad(text, flags, width);
+          }
+        }
+      }
+    }
+    return out;
+  });
+
+  def('find', (self, args) => {
+    const s = checkString(args, 0, 'find');
+    const pat = checkString(args, 1, 'find');
+    const init = checkInt(args, 2, 'find', 1);
+    const plain = args[3] !== undefined && args[3] !== null && isCont(args[3]);
+    const start = byteStart(init, s.length, 'find');
+    const idx = s.indexOf(pat, start);
+    if (idx < 0) return multi();
+    const from = idx + 1;
+    const to = from + pat.length - 1;
+    void plain;
+    return multi(BigInt(from), BigInt(to));
+  });
+
+  vm.globals.entries.set('string', lib);
+  return lib;
+}
+
+function pad(text, flags, width) {
+  const w = Number(width || 0);
+  if (text.length >= w) return text;
+  if (flags.includes('-')) return text.padEnd(w, ' ');
+  return text.padStart(w, ' ');
+}
+
+function quote(s) {
+  return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\0/g, '\\0') + '"';
+}
+
+/* ---------------------------------------------------------- table lib */
+
+export function installTableLibrary(vm) {
+  const lib = new LuaTable();
+  const def = (name, fn) => lib.entries.set(name, new LuaNative(name, fn));
+
+  // Lua length operator: the border of a sequence (consecutive keys from 1).
+  const seqLen = (t) => {
+    let n = 0;
+    while (t.entries.has(BigInt(n + 1))) n += 1;
+    return n;
+  };
+
+  def('insert', (self, args) => {
+    const t = checkTable(args, 0, 'insert');
+    const n = seqLen(t);
+    if (args.length === 2) {
+      t.entries.set(BigInt(n + 1), args[1]);
+    } else if (args.length === 3) {
+      const pos = checkInt(args, 1, 'insert');
+      if (pos < 1 || pos > n + 1) throw argError(2, 'insert', 'position out of bounds');
+      for (let i = n; i >= pos; i -= 1) t.entries.set(BigInt(i + 1), t.entries.get(BigInt(i)));
+      t.entries.set(BigInt(pos), args[2]);
+    } else {
+      throw new LuaRuntimeError("wrong number of arguments to 'insert'");
+    }
+    return null;
+  });
+
+  def('remove', (self, args) => {
+    const t = checkTable(args, 0, 'remove');
+    const n = seqLen(t);
+    const pos = checkInt(args, 1, 'remove', n);
+    if (pos < 1 || pos > n) return null;
+    const removed = t.entries.get(BigInt(pos));
+    for (let i = pos; i < n; i += 1) t.entries.set(BigInt(i), t.entries.get(BigInt(i + 1)));
+    t.entries.delete(BigInt(n));
+    return removed === undefined ? null : removed;
+  });
+
+  def('concat', (self, args) => {
+    const t = checkTable(args, 0, 'concat');
+    const sep = args[1] === undefined ? '' : checkString(args, 1, 'concat');
+    const i = checkInt(args, 2, 'concat', 1);
+    const j = checkInt(args, 3, 'concat', seqLen(t));
+    const parts = [];
+    for (let k = i; k <= j; k += 1) {
+      const v = t.entries.get(BigInt(k));
+      if (typeof v === 'string') parts.push(v);
+      else if (typeof v === 'bigint' || typeof v === 'number') parts.push(String(v));
+      else throw new LuaRuntimeError(`invalid value (${luaType(v ?? null)}) at index ${k} in table for 'concat'`);
+    }
+    return parts.join(sep);
+  });
+
+  def('sort', (self, args) => {
+    const t = checkTable(args, 0, 'sort');
+    const cmp = args[1];
+    const n = seqLen(t);
+    const items = [];
+    for (let k = 1; k <= n; k += 1) items.push(t.entries.get(BigInt(k)));
+    const less = (a, b) => {
+      if (cmp === undefined || cmp === null) return vm.less(a, b);
+      const r = vm.callSync(cmp, [a, b]);
+      return isCont(r);
+    };
+    // stable insertion sort: deterministic, good enough for the slice sizes
+    for (let i = 1; i < items.length; i += 1) {
+      const x = items[i];
+      let j = i - 1;
+      while (j >= 0 && less(x, items[j])) { items[j + 1] = items[j]; j -= 1; }
+      items[j + 1] = x;
+    }
+    for (let k = 0; k < n; k += 1) t.entries.set(BigInt(k + 1), items[k]);
+    return null;
+  });
+
+  def('unpack', (self, args) => {
+    const t = checkTable(args, 0, 'unpack');
+    const i = checkInt(args, 1, 'unpack', 1);
+    const j = checkInt(args, 2, 'unpack', seqLen(t));
+    const out = [];
+    for (let k = i; k <= j; k += 1) out.push(t.entries.get(BigInt(k)) ?? null);
+    if (out.length === 1) return out[0];
+    return multi(...out);
+  });
+
+  vm.globals.entries.set('table', lib);
+  return lib;
+}
+
+/* ------------------------------------------- pairs / ipairs / next */
+
+export function installIterators(vm) {
+  const nextFn = (self, args) => {
+    const t = checkTable(args, 0, 'next');
+    const key = args[1] === undefined ? null : args[1];
+    const keys = Array.from(t.entries.keys());
+    if (key === null) {
+      if (keys.length === 0) return multi();
+      return multi(keys[0], t.entries.get(keys[0]));
+    }
+    const k = self.normalizeKey(key);
+    const idx = keys.findIndex((x) => x === k);
+    if (idx < 0) throw new LuaRuntimeError("invalid key to 'next'");
+    if (idx + 1 >= keys.length) return multi();
+    const nk = keys[idx + 1];
+    return multi(nk, t.entries.get(nk));
+  };
+  vm.globals.entries.set('next', new LuaNative('next', nextFn));
+
+  vm.globals.entries.set('pairs', new LuaNative('pairs', (self, args) => {
+    const t = checkTable(args, 0, 'pairs');
+    return multi(self.globals.entries.get('next'), t, null);
+  }));
+
+  vm.globals.entries.set('ipairs', new LuaNative('ipairs', (self, args) => {
+    const t = checkTable(args, 0, 'ipairs');
+    const iter = new LuaNative('ipairs_iter', (s, a) => {
+      const i = BigInt(Number(a[1] ?? 0) + 1);
+      const v = t.entries.get(i);
+      if (v === undefined || v === null) return multi();
+      return multi(i, v);
+    });
+    return multi(iter, t, 0n);
+  }));
+}
+
+export function installStdlib(vm) {
+  installStringLibrary(vm);
+  installTableLibrary(vm);
+  installIterators(vm);
+}

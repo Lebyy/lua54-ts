@@ -6,6 +6,7 @@ import {
   luaType, truthy, formatNumber, formatValue,
 } from './values.js';
 import { compile } from './compiler.js';
+import { installStdlib } from './stdlib.js';
 
 const INT64_MIN = -(2n ** 63n);
 const INT64_MAX = 2n ** 63n - 1n;
@@ -27,6 +28,7 @@ export class LuaVM {
     this.maxHistory = options.maxHistory ?? 2000;
     this.history = [];
     installBuiltins(this);
+    installStdlib(this);
     this.frames = [this.makeFrame(new LuaClosure(mainProto, []), [])];
   }
 
@@ -404,6 +406,10 @@ export class LuaVM {
   }
 
   getTable(t, key) {
+    if (typeof t === 'string') {
+      const lib = this.globals.entries.get('string');
+      if (lib instanceof LuaTable) return this.getTable(lib, key);
+    }
     if (!(t instanceof LuaTable)) {
       throw new LuaRuntimeError(`attempt to index a ${luaType(t)} value`);
     }

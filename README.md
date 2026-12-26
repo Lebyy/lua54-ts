@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-38_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-51_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_1-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_2-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -53,14 +53,22 @@ result         : 10
 globals.seen   : calls=4 total=10
 ```
 
-`rewind` rolled back the loop counter, the `total`, the upvalue cell shared with `tick`, and removed the global table `seen` that did not exist yet at step 76. Running forward again produces the same result because the restored state **is** the real state.
+`rewind` rolled back the loop counter, the `total`, the upvalue cell shared with `tick`, and removed the global table `seen` that did not exist yet at the marked step. Running forward again produces the same result because the restored state **is** the real state.
+
+The demo ends with the slice #2 libraries running in the same VM:
+
+```text
+── slice #2 — string and table libraries are part of the same VM ──
+sorted+joined  : alpha | bravo | charlie | delta (4)
+find("charlie"): index 17   (1-based, plain substring)
+``` Running forward again produces the same result because the restored state **is** the real state.
 
 ## 🚀 Run it
 
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 38 tests (node --test)
+npm test             # 51 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -99,6 +107,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 - **`src/parser.js`** — recursive-descent statements + Pratt expressions with Lua precedence and right-associative `..` / `^`.
 - **`src/compiler.js`** — emits stack bytecode (~40 opcodes). Locals live in **cells** so closures capture them by reference; blocks free names at scope exit; numeric `for` creates a fresh loop-variable cell per iteration (Lua 5.4).
 - **`src/vm.js`** — frames, operand stacks, call/return with multiple results, `pcall`/error unwinding, metatables, builtins, and **snapshot/restore**.
+- **`src/stdlib.js`** — the `string` and `table` libraries plus `pairs`/`ipairs`/`next` (slice #2).
 - **`src/values.js`** — value model: `nil`→`null`, integer→`bigint` (64-bit wrap), float→`number`, string, table/closure/native classes.
 - **`bin/lua54-ts.js`** — CLI runner (`--trace` prints every instruction).
 
@@ -106,19 +115,23 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 
 ## 📋 Scope and limits
 
-**Supported (slice #1 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #2 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
-- Statements: `local`, `local function`, `function` (global, dotted `a.b.c`, method `a:b`), assignment (multi-target incl. `a, b = f()`), `if/elseif/else`, `while`, `repeat…until`, numeric `for` with step, `do`, `break`, `return` (multiple values).
+- Statements: `local`, `local function`, `function` (global, dotted `a.b.c`, method `a:b`), assignment (multi-target incl. `a, b = f()`), `if/elseif/else`, `while`, `repeat…until`, numeric `for` with step, generic `for … in` over `pairs`/`ipairs`/custom iterators, `do`, `break`, `return` (multiple values).
 - Functions: closures/upvalues (shared cells, per-iteration loop variables), recursion, variable shadowing, `pcall`/`error`/`assert`, multiple return values via `return a, b` and call expansion.
 - Tables/metatables: constructors (`{}`, `{1,2}`, `k = v`, `[k] = v`), integer/float key normalization, `#t` sequence length, `__index` (table or function), `__newindex` (table or function), `__call`, `__tostring`, `setmetatable`/`getmetatable`/`rawget`/`rawset`.
-- Builtins: `print`, `type`, `tostring`, `tonumber`, `error`, `assert`, `pcall`, the metatable/raw helpers above.
+- Builtins: `print`, `type`, `tostring`, `tonumber`, `error`, `assert`, `pcall`, `pairs`, `ipairs`, `next`, the metatable/raw helpers above.
+- `string` library: `len`, `sub`, `upper`, `lower`, `rep`, `reverse`, `byte`, `char`, `format` (`%d %i %u %o %x %X %c %s %q %f %e %g` with width/flags/precision), `find` (plain substring), plus method syntax `("abc"):upper()`.
+- `table` library: `insert`, `remove`, `concat`, `sort` (default or comparator), `unpack`.
 
 **Not yet implemented (honest gaps):**
 
-- **Coroutines**, varargs (`...`), generic `for` (`pairs`/`ipairs`), `goto`/labels, `select`.
-- Standard libraries: **no** `string`, `table`, `math`, `os`, `io` (only the builtins listed above) — no string methods, no pattern matching.
+- **Coroutines**, varargs (`...`), `goto`/labels, `select`.
+- Standard libraries: **no** `math`, `os`, `io`; `string` has **no pattern matching** (only plain `find`) and no `gsub`/`gmatch`/`match`/`gsub`; `string.find` does not accept patterns.
+- String indexing follows JS UTF-16 code units (so a non-BMP character counts as 2); `char` accepts 0–255. `string.format` supports the common conversions above, not the full C set; `%q` is Lua-ish, not byte-identical.
+- `pairs` iterates in insertion order (deterministic, unlike PUC Lua's arbitrary order); `table.sort` is a stable insertion sort — correct but O(n²) on large tables.
 - No `__eq`/`__lt`/`__le`/`__add`-style arithmetic metamethods (metatables cover indexing/call/tostring only); no `__gc`, weak tables, or GC (host GC handles memory).
 - Float formatting follows JS shortest round-trip (`3.0` prints `3`); error messages are clear but **not byte-identical** to PUC Lua; `tostring(table)` is `"table"`.
 - `rewind` restores VM state, not host I/O: `vm.output` already printed is kept; `print` side effects are not undone.
@@ -127,19 +140,20 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 ## 🧨 Tests
 
 ```sh
-npm test          # 38 tests, node:test, zero dependencies
+npm test          # 51 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
-- `test/parser.test.js` — precedence/associativity shapes, all statement forms, table constructors, explicit slice-1 errors (generic for / varargs / goto).
+- `test/parser.test.js` — precedence/associativity shapes, all statement forms, table constructors, generic `for`, explicit errors (varargs / goto).
 - `test/vm.test.js` — Lua 5.4 integer/float subtypes + 64-bit wrap, comparisons, short-circuit, strings, bitwise, tables, metatables, closures/upvalues (incl. per-iteration loop cells), control flow, multiple returns, pcall/error/assert, builtins, methods, runtime errors with line info, `step()`/budget, `inspect()`, host natives.
 - `test/rewind.test.js` — rewind restores pc/locals/done/steps, upvalue cells + globals + deterministic re-run, in-place table rollback with identity preserved, call-stack restoration, pcall/uncaught-error recovery, argument validation, `maxHistory` bounds/clamping, identical re-stepped opcode sequence, tables in upvalues, frames created after the snapshot.
+- `test/stdlib.test.js` — `string` (len/sub/upper/lower/rep/reverse/byte/char/format/find, method syntax), `table` (insert/remove/concat/sort/unpack, bounds and type errors), `pairs`/`ipairs`/`next`, and stdlib calls under `rewind`.
 
 CI runs on Node **20** and **22** and also executes the demo — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ## 🗺️ Next slices
 
-- Coroutines (resumable frames — snapshots already model frames as data), then `string`/`table`/`math` basics.
+- Coroutines (resumable frames — snapshots already model frames as data), then `math` and pattern matching in `string`.
 - Breakpoints/watchpoints on top of `step()`/`inspect()`, and a `vm.trace()` ring buffer.
 - Run a subset of the official Lua test suite and publish a real pass-rate instead of "subset".
 

@@ -313,6 +313,55 @@ function compileStmt(fs, stmt) {
       for (const br of fs.loopStack.pop().breaks) fs.proto.code[br].a = end;
       break;
     }
+    case 'ForIn': {
+      // iterator protocol: f, s, ctrl = explist; while true do k... = f(s, ctrl) ...
+      const fSlot = fs.allocSlot();
+      const sSlot = fs.allocSlot();
+      const cSlot = fs.allocSlot();
+      const temps = evalExprsToTemps(fs, stmt.exprs, 3, line);
+      fs.emit('GETLOCAL', temps[0], 0, line);
+      fs.emit('SETLOCAL', fSlot, 0, line);
+      fs.emit('GETLOCAL', temps[1], 0, line);
+      fs.emit('SETLOCAL', sSlot, 0, line);
+      fs.emit('GETLOCAL', temps[2], 0, line);
+      fs.emit('SETLOCAL', cSlot, 0, line);
+
+      const cond = fs.proto.code.length;
+      fs.emit('GETLOCAL', fSlot, 0, line);
+      fs.emit('GETLOCAL', sSlot, 0, line);
+      fs.emit('GETLOCAL', cSlot, 0, line);
+      fs.emit('CALL', 2, stmt.names.length, line);
+      fs.emit('ADJUST', stmt.names.length, 0, line);
+      const varSlots = [];
+      for (let i = 0; i < stmt.names.length; i += 1) varSlots.push(fs.allocSlot());
+      for (let i = stmt.names.length - 1; i >= 0; i -= 1) fs.emit('SETLOCAL', varSlots[i], 0, line);
+      fs.emit('GETLOCAL', varSlots[0], 0, line);
+      fs.emit('JMPFALSE', -1, 0, line);
+      const exitA = fs.proto.code.length - 1;
+      // update control variable from the first result
+      fs.emit('GETLOCAL', varSlots[0], 0, line);
+      fs.emit('SETLOCAL', cSlot, 0, line);
+
+      fs.loopStack.push({ breaks: [] });
+      fs.enterBlock();
+      const locals = [];
+      for (const name of stmt.names) {
+        const slot = fs.declareLocal(name);
+        locals.push(slot);
+      }
+      for (let i = 0; i < locals.length; i += 1) {
+        fs.emit('GETLOCAL', varSlots[i], 0, line);
+        fs.emit('SETLOCAL', locals[i], 0, line);
+      }
+      compileBlock(fs, stmt.body.body);
+      fs.leaveBlock();
+
+      fs.emit('JMP', cond, 0, line);
+      const end = fs.proto.code.length;
+      fs.proto.code[exitA].a = end;
+      for (const br of fs.loopStack.pop().breaks) fs.proto.code[br].a = end;
+      break;
+    }
     case 'Return': {
       if (stmt.exprs.length === 0) {
         fs.emit('RET', 0, 0, line);

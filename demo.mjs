@@ -74,3 +74,16 @@ console.log(`globals.seen   : calls=${seenAgain.entries.get('calls')} total=${se
 console.log('\nWhat was restored: call frames, pc, operand stacks, local cells (upvalues),');
 console.log('table contents and globals — snapshots keep object identity and roll back contents.');
 console.log('This is the axis: neither fengari nor wasmoon exposes stepping + rewind like this.');
+
+rule('slice #2 — string and table libraries are part of the same VM');
+const lib = createVM(`
+  local words = { "delta", "alpha", "charlie", "bravo" }
+  table.sort(words)
+  local line = table.concat(words, " | ")
+  local padded = string.format("%-22s (%d)", line, #words)
+  local found = string.find(line, "charlie")
+  return padded, found
+`);
+lib.run();
+console.log(`sorted+joined  : ${lib.results[0]}`);
+console.log(`find("charlie"): index ${lib.results[1]}   (1-based, plain substring)`);

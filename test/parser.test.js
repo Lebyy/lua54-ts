@@ -49,7 +49,7 @@ test('parser: table constructors', () => {
 });
 
 test('parser: slice-1 limits are explicit errors', () => {
-  assert.throws(() => parse('for k in pairs(t) do end'), /generic for/);
+  assert.equal(parse('for k, v in pairs(t) do end').body[0].type, 'ForIn');
   assert.throws(() => parse('local function f(...) end'), /varargs/);
   assert.throws(() => parse('goto done'), /goto/);
   assert.throws(() => parse('x ='), LuaSyntaxError);

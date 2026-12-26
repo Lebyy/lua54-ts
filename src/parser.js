@@ -115,18 +115,29 @@ export function parse(source) {
         }
         case 'for': {
           next();
-          const varName = expect('name').value;
-          if (isKeyword('in')) throw new LuaSyntaxError('generic for is not supported in slice #1', t.line);
-          expectOp('=');
+          const first = expect('name').value;
+          if (!isKeyword('in') && !check('op', ',')) {
+            // numeric for: for i = start, stop[, step] do ... end
+            const varName = first;
+            expectOp('=');
           const start = parseExpr();
           expectOp(',');
           const stop = parseExpr();
           let step = null;
           if (acceptOp(',')) step = parseExpr();
+            expect('keyword', 'do');
+            const body = parseBlock();
+            expect('keyword', 'end');
+            return { type: 'ForNum', varName, start, stop, step, body, line: t.line };
+          }
+          const names = [first];
+          while (acceptOp(',')) names.push(expect('name').value);
+          expect('keyword', 'in');
+          const exprs = parseExprList();
           expect('keyword', 'do');
           const body = parseBlock();
           expect('keyword', 'end');
-          return { type: 'ForNum', varName, start, stop, step, body, line: t.line };
+          return { type: 'ForIn', names, exprs, body, line: t.line };
         }
         case 'return': {
           next();
