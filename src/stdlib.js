@@ -2,6 +2,9 @@
 // Everything here is plain JS over the VM's existing value model (strings are
 // JS strings, so byte offsets are UTF-8 byte offsets computed on demand).
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { LuaTable, LuaClosure, LuaNative, LuaRuntimeError, LuaThread, multi, luaType } from './values.js';
 import * as pat from './pattern.js';
 
@@ -535,6 +538,44 @@ export function installTableLibrary(vm) {
     return multi(...out);
   });
 
+  def('pack', (self, args) => {
+    const t = new LuaTable();
+    for (let i = 0; i < args.length; i += 1) t.entries.set(BigInt(i + 1), args[i] === undefined ? null : args[i]);
+    t.entries.set('n', BigInt(args.length));
+    return t;
+  });
+
+  def('move', (self, args) => {
+    const a1 = checkTable(args, 0, 'move');
+    // Lua 5.4: negative indices count from the end of the table (len + 1 + i)
+    const len1 = seqLen(a1);
+    const fix = (i) => (i < 0 ? len1 + 1 + i : i);
+    const f = fix(checkInt(args, 1, 'move'));
+    const e = fix(checkInt(args, 2, 'move'));
+    const tpos = checkInt(args, 3, 'move');
+    const a2 = args[4] === undefined || args[4] === null ? a1 : checkTable(args, 4, 'move');
+    if (e >= f) {
+      const n = e - f + 1;
+      if (tpos > f && tpos <= e && a1 === a2) {
+        // overlapping ranges in the same table: copy backwards
+        for (let k = n - 1; k >= 0; k -= 1) {
+          const v = a1.entries.get(BigInt(f + k));
+          if (v === undefined) a2.entries.delete(BigInt(tpos + k));
+          else a2.entries.set(BigInt(tpos + k), v);
+        }
+      } else {
+        const buf = [];
+        for (let k = 0; k < n; k += 1) buf.push(a1.entries.get(BigInt(f + k)));
+        for (let k = 0; k < n; k += 1) {
+          const v = buf[k];
+          if (v === undefined) a2.entries.delete(BigInt(tpos + k));
+          else a2.entries.set(BigInt(tpos + k), v);
+        }
+      }
+    }
+    return a2;
+  });
+
   vm.globals.entries.set('table', lib);
   return lib;
 }
@@ -990,40 +1031,47 @@ export function installOsLibrary(vm) {
   def('date', (self, args) => {
     const fmt = args[0] === undefined || args[0] === null ? '%c' : checkString(args, 0, 'date');
     const time = args[1] === undefined || args[1] === null ? Math.floor(Date.now() / 1000) : Number(checkNumber(args, 1, 'date'));
-    if (fmt.startsWith('!')) {
-      // UTC formatting is not implemented beyond the basics; treat ! as local
-    }
-    const f = fmt.startsWith('!') ? fmt.slice(1) : fmt;
+    const utc = fmt.startsWith('!');
+    const f = utc ? fmt.slice(1) : fmt;
     const d = new Date(time * 1000);
+    const get = {
+      Y: utc ? d.getUTCFullYear() : d.getFullYear(),
+      mo: (utc ? d.getUTCMonth() : d.getMonth()) + 1,
+      da: utc ? d.getUTCDate() : d.getDate(),
+      h: utc ? d.getUTCHours() : d.getHours(),
+      mi: utc ? d.getUTCMinutes() : d.getMinutes(),
+      se: utc ? d.getUTCSeconds() : d.getSeconds(),
+      wd: utc ? d.getUTCDay() : d.getDay(),
+    };
     const p2 = (n) => String(n).padStart(2, '0');
     if (f === '*t') {
       const t = new LuaTable();
-      t.entries.set('year', BigInt(d.getFullYear()));
-      t.entries.set('month', BigInt(d.getMonth() + 1));
-      t.entries.set('day', BigInt(d.getDate()));
-      t.entries.set('hour', BigInt(d.getHours()));
-      t.entries.set('min', BigInt(d.getMinutes()));
-      t.entries.set('sec', BigInt(d.getSeconds()));
-      t.entries.set('wday', BigInt(d.getDay() + 1));
-      t.entries.set('yday', BigInt(Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 86400000)));
-      t.entries.set('isdst', false);
+      t.entries.set('year', BigInt(get.Y));
+      t.entries.set('month', BigInt(get.mo));
+      t.entries.set('day', BigInt(get.da));
+      t.entries.set('hour', BigInt(get.h));
+      t.entries.set('min', BigInt(get.mi));
+      t.entries.set('sec', BigInt(get.se));
+      t.entries.set('wday', BigInt(get.wd + 1));
+      t.entries.set('yday', BigInt(Math.floor((Date.UTC(get.Y, get.mo - 1, get.da) - Date.UTC(get.Y, 0, 0)) / 86400000)));
+      t.entries.set('isdst', utc ? false : (d.getTimezoneOffset() < new Date(get.Y, 0, 1).getTimezoneOffset()));
       return t;
     }
     const map = {
-      Y: String(d.getFullYear()),
-      y: p2(d.getFullYear() % 100),
-      m: p2(d.getMonth() + 1),
-      d: p2(d.getDate()),
-      H: p2(d.getHours()),
-      M: p2(d.getMinutes()),
-      S: p2(d.getSeconds()),
-      c: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`,
-      x: `${p2(d.getMonth() + 1)}/${p2(d.getDate())}/${p2(d.getFullYear() % 100)}`,
-      X: `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`,
-      a: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()],
-      b: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()],
-      j: String(Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 86400000)).padStart(3, '0'),
-      p: d.getHours() < 12 ? 'AM' : 'PM',
+      Y: String(get.Y),
+      y: p2(get.Y % 100),
+      m: p2(get.mo),
+      d: p2(get.da),
+      H: p2(get.h),
+      M: p2(get.mi),
+      S: p2(get.se),
+      c: `${get.Y}-${p2(get.mo)}-${p2(get.da)} ${p2(get.h)}:${p2(get.mi)}:${p2(get.se)}`,
+      x: `${p2(get.mo)}/${p2(get.da)}/${p2(get.Y % 100)}`,
+      X: `${p2(get.h)}:${p2(get.mi)}:${p2(get.se)}`,
+      a: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][get.wd],
+      b: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][get.mo - 1],
+      j: String(Math.floor((Date.UTC(get.Y, get.mo - 1, get.da) - Date.UTC(get.Y, 0, 0)) / 86400000)).padStart(3, '0'),
+      p: get.h < 12 ? 'AM' : 'PM',
       '%': '%',
     };
     return f.replace(/%([A-Za-z%])/g, (m, c) => (map[c] !== undefined ? map[c] : m));
@@ -1036,6 +1084,43 @@ export function installOsLibrary(vm) {
   });
 
   def('difftime', (self, args) => Number(checkNumber(args, 0, 'difftime')) - Number(checkNumber(args, 1, 'difftime')));
+
+  const errTriple = (e) => multi(null, `${e.code ? e.code + ': ' : ''}${e.message || String(e)}`, e.code ? BigInt(e.errno ?? 0) : 0n);
+
+  def('remove', (self, args) => {
+    const path = checkString(args, 0, 'remove');
+    try {
+      const st = fs.statSync(path);
+      if (st.isDirectory()) fs.rmdirSync(path); else fs.unlinkSync(path);
+      return true;
+    } catch (e) {
+      return errTriple(e);
+    }
+  });
+
+  def('rename', (self, args) => {
+    const from = checkString(args, 0, 'rename');
+    const to = checkString(args, 1, 'rename');
+    try { fs.renameSync(from, to); return true; } catch (e) { return errTriple(e); }
+  });
+
+  def('tmpname', (self) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lua54-ts-'));
+    return path.join(dir, 'tmpfile');
+  });
+
+  def('exit', (self, args) => {
+    let code = 0;
+    let close = true;
+    if (args[0] === true || args[0] === false) { close = args[0]; if (args[1] !== undefined) code = Number(args[1]); }
+    else if (args[0] !== undefined && args[0] !== null) code = Number(args[0]);
+    self.exitCode = code;
+    self.exited = true;
+    self.done = true;
+    self.results = [];
+    self.result = null;
+    return null;
+  });
 
   vm.globals.entries.set('os', lib);
   return lib;

@@ -193,3 +193,16 @@ const s9 = createVM(`
 s9.run();
 console.log(`format         : ${s9.results[0]}`);
 console.log(`stable sort    : ${s9.results[1]}`);
+
+rule('slice #10 — complete os subset and table.pack/move');
+const s10 = createVM(`
+  local packed = table.pack("a", "b", "c")
+  local dst = {}
+  table.move(packed, 1, packed.n, 1, dst)
+  local utc = os.date("!%Y-%m-%d %H:%M:%S", 1767225600)
+  return table.concat({dst[1], dst[2], dst[3]}, "-"), packed.n, utc, type(os.tmpname())
+`);
+s10.run();
+console.log(`table.pack/move: ${s10.results[0]} (n=${s10.results[1]})`);
+console.log(`os.date UTC    : ${s10.results[2]}`);
+console.log(`os.tmpname     : ${s10.results[3]}`);

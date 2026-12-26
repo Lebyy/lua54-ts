@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-146_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-157_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_9-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_10-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -92,6 +92,11 @@ debug.getinfo  : main   traceback ok: true
 ── slice #9 — full string.format and a stable O(n log n) table.sort
 format         : widget    12.50   +7 0xff
 stable sort    : 0:3 0:6 0:9 0:12 1:1 1:4 1:7 1:10 2:2 2:5 2:8 2:11
+
+── slice #10 — complete os subset and table.pack/move
+table.pack/move: a-b-c (n=3)
+os.date UTC    : 2026-01-01 00:00:00
+os.tmpname     : string
 ``` Running forward again produces the same result because the restored state **is** the real state.
 
 ## 🚀 Run it
@@ -99,7 +104,7 @@ stable sort    : 0:3 0:6 0:9 0:12 1:1 1:4 1:7 1:10 2:2 2:5 2:8 2:11
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 146 tests (node --test)
+npm test             # 157 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -146,7 +151,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 
 ## 📋 Scope and limits
 
-**Supported (slice #9 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #10 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -158,16 +163,16 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 - **Coroutines**: `coroutine.create`, `resume`, `yield` (values both ways, multiple values), `status` (`suspended`/`running`/`normal`/`dead`), `wrap`, `running`, `isyieldable`; errors inside a coroutine propagate through `resume` and kill it; `type(co) == "thread"`; coroutines nest and can yield from recursive calls.
 - **`goto` / labels**: `goto name`, `::name::`, forward and backward jumps, jumps across nested blocks and out of loops, `goto continue` inside numeric and generic `for` loops; compile-time checks for a missing label, a duplicate label, and "jumps into the scope of local 'x'".
 - **`utf8` library** (positions are UTF-8 **byte** offsets): `utf8.len` (returns `nil, pos` on an invalid byte), `utf8.char`, `utf8.codepoint`, `utf8.codes`, `utf8.offset`, `utf8.charpattern`; `\u{XXXX}` escapes in strings.
-- **`os` subset**: `os.time` (no args or a date table), `os.clock`, `os.date` (`%Y %y %m %d %H %M %S %j %a %b %p %%`, `*t` table, `!` prefix ignored), `os.getenv`, `os.difftime`.
+- **`os` subset**: `os.time` (no args or a date table), `os.clock`, `os.date` (`%Y %y %m %d %H %M %S %j %a %b %p %%`, `*t` table, `!` prefix for UTC), `os.getenv`, `os.difftime`, `os.remove`, `os.rename`, `os.tmpname`, `os.exit` (sets `vm.exitCode`/`vm.exited` instead of exiting the host).
 - **`io` subset**: `io.write` (to the VM's output buffer), `io.read` from a provided stdin buffer (`createVM(src, { stdin })`; `"l"`, `"L"`, `"a"`, `"n"`, or a byte count), `io.open` + `:read`/`:write`/`:close`/`:lines`/`:flush` on real files, `io.lines(path)`, `io.stdout`; a failed `io.open` returns `nil, message`.
 - **`debug` subset**: `debug.traceback([msg])` returns a string with the frames; `debug.getinfo(level)` / `debug.getinfo(fn)` returns `source`, `short_src`, `what`, `name`, `currentline`, `linedefined`, `lastlinedefined`, `func`.
 - `string` library: `len`, `sub`, `upper`, `lower`, `rep`, `reverse`, `byte`, `char`, `format` (full specifier set `%d %i %u %o %x %X %f %F %e %E %g %G %a %A %c %s %q %%` with width, precision and flags `- + space # 0`), `find` (pattern or plain), `match`, `gmatch`, `gsub` (string/table/function replacement, `%0`–`%9`, max count), plus method syntax `("abc"):upper()`.
 - **Lua patterns**: classes `%a %c %d %g %l %p %s %u %w %x %z` and uppercase complements, sets `[...]` / `[^...]` with ranges, quantifiers `* + - ?`, anchors `^`/`$`, captures incl. position captures `()`, back-references `%1`–`%9`, `%bxy`, `%f[set]`.
-- `table` library: `insert`, `remove`, `concat`, `sort` (stable O(n log n) merge sort, default order or a comparator; an inconsistent comparator raises `invalid order function for sorting`), `unpack`.
+- `table` library: `insert`, `remove`, `concat`, `sort` (stable O(n log n) merge sort, default order or a comparator; an inconsistent comparator raises `invalid order function for sorting`), `unpack` (multi-return, negative indices), `pack` (sets `n`), `move` (overlapping ranges, negative indices).
 
 **Not yet implemented (honest gaps):**
 
-- `os`/`io`/`debug` are subsets: no `os.remove`/`os.rename`/`os.execute`/`os.exit`/`os.tmpname`, no `io.popen`/`io.tmpfile`/binary modes beyond `b` being accepted, no `debug.sethook`/`getlocal`/`setlocal`/`upvalueid`. `os.date` is local-time only and the `!` (UTC) prefix is accepted but not honoured. `string.*` positions are UTF-16 code units while `utf8.*` positions are UTF-8 bytes — mixing them needs care.
+- `os`/`io`/`debug` are subsets: no `os.execute`, no `io.popen`/`io.tmpfile`/binary modes beyond `b` being accepted, no `debug.sethook`/`getlocal`/`setlocal`/`upvalueid`. `os.exit` does not terminate the host process — it sets `vm.exitCode`/`vm.exited` and stops the VM. `os.tmpname` creates a unique path inside a fresh temp directory but does not create the file. `string.*` positions are UTF-16 code units while `utf8.*` positions are UTF-8 bytes — mixing them needs care.
 - `string.format` implements the full specifier set above with width/precision/flags, but `%g`/`%a` edge cases follow JS arithmetic and are not guaranteed byte-identical to glibc for every value. `math.random` is a deterministic xorshift32 (not the C rand sequence), so seeded numbers differ from PUC Lua. Pattern matching is a hand-written engine: it follows Lua 5.4 semantics on the tested cases, but pathological patterns can backtrack slowly and `%f`/`%b` edge cases are only lightly covered.
 - String indexing follows JS UTF-16 code units (so a non-BMP character counts as 2); `char` accepts 0–255. `%q` output is Lua-readable but not guaranteed byte-identical to PUC Lua (e.g. float formatting).
 - `pairs` iterates in insertion order (deterministic, unlike PUC Lua's arbitrary order). `table.sort` is a stable merge sort; an inconsistent comparator is detected via a both-orders check and a final sortedness pass, so the classic bad comparators raise, though the detection point can differ from PUC Lua.
@@ -180,7 +185,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 ## 🧨 Tests
 
 ```sh
-npm test          # 146 tests, node:test, zero dependencies
+npm test          # 157 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -198,6 +203,8 @@ npm test          # 146 tests, node:test, zero dependencies
 - `test/io.test.js` — `io.write` into the output buffer, `io.read` formats from a stdin buffer, `io.open` write/close/read round-trip on a temp file, `:lines`, `io.lines`, closed-file errors, missing-file errors, `debug.traceback`/`getinfo` (levels, functions, C functions, named chunk), rewind with io/debug.
 - `test/format.test.js` — `%d`/`%i` width/zero-pad/sign/precision, `%u`/`%o`/`%x`/`%X` unsigned 64-bit and `#`, `%f` precision/width/alt, `%e`/`%E` two-digit exponent, `%g`/`%G` trimming, `%a`/`%A` hex float, `%c`/`%s`/`%q`, inf/nan, format errors (bad specifier, missing arg, non-integer for `%d`).
 - `test/sort.test.js` — default and comparator sorts, stability with 20 equal-key items, 200-item scrambled and reversed inputs, invalid order function errors, incomparable types, rewind.
+- `test/os.test.js` — `os.remove`/`os.rename` on temp files (created and cleaned in `finally`), error triples for missing files, `os.tmpname` uniqueness, `os.exit` exit codes and that code after it does not run, `os.date` with `!` UTC vs local and `*t`.
+- `test/table.test.js` — `table.pack` (`n` field, embedded nils), `table.unpack` multi-return with ranges and negative indices, `table.move` copies, overlapping ranges in both directions, negative indices and empty ranges.
 
 CI runs on Node **20** and **22** and also executes the demo — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
