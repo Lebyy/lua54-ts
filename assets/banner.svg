@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-labelledby="lt-title lt-desc">
   <title id="lt-title">lua54-ts — a Lua 5.4 subset VM with step() and rewind()</title>
-  <desc id="lt-desc">Dark indigo banner with the lua54-ts wordmark, subtitle "a Lua 5.4 subset VM with step() and rewind()", pills for Lua 5.4 subset, bytecode VM, zero dependencies and Node 20+, and a terminal strip showing the demo rewinding 82 steps to a previous state.</desc>
+  <desc id="lt-desc">Dark indigo banner with the lua54-ts wordmark, subtitle "a Lua 5.4 subset VM with step() and rewind()", pills for Lua 5.4 subset, bytecode VM, zero dependencies and Node 20+, and a terminal strip showing the demo rewinding 85 steps to a previous state.</desc>
   <defs>
     <linearGradient id="lt-bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0d0a24"/>

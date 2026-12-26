@@ -54,7 +54,7 @@
   <rect x="812" y="84" width="348" height="222" rx="16" fill="#0f1730" stroke="url(#ltf-accent)" stroke-opacity="0.45" stroke-width="1.5"/>
   <text x="830" y="112" class="ltf-sans ltf-h">VM — frames on a call stack</text>
   <rect class="ltf-box" x="832" y="126" width="308" height="72" rx="10"/>
-  <text x="846" y="148" class="ltf-mono ltf-p" font-size="12">frame 1  &lt;chunk&gt;   pc=76 · line 9</text>
+  <text x="846" y="148" class="ltf-mono ltf-p" font-size="12">frame 1  &lt;chunk&gt;   pc=73 · line 9</text>
   <text x="846" y="168" class="ltf-mono ltf-p" font-size="12">regs (cells): calls=2 tick=fn total=3 i=2</text>
   <text x="846" y="188" class="ltf-mono ltf-p" font-size="12">operand stack: []</text>
   <rect class="ltf-box" x="832" y="206" width="308" height="60" rx="10"/>
