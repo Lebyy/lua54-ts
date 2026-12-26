@@ -1,5 +1,5 @@
 // Lua 5.4 parser — recursive descent + Pratt expressions.
-// Slice #3: generic `for` and varargs are in; still no labels/goto.
+// Slice #6: generic `for`, varargs and goto/labels are in.
 
 import { tokenize, LuaSyntaxError } from './lexer.js';
 
@@ -149,11 +149,20 @@ export function parse(source) {
           return { type: 'Return', exprs, line: t.line };
         }
         case 'break': next(); return { type: 'Break', line: t.line };
-        case 'goto': throw new LuaSyntaxError('goto is not supported in slice #1', t.line);
+        case 'goto': {
+          next();
+          const name = expect('name').value;
+          return { type: 'Goto', name, line: t.line };
+        }
         default: break;
       }
     }
-    if (isOp('::')) throw new LuaSyntaxError('labels are not supported in slice #1', t.line);
+    if (isOp('::')) {
+      next();
+      const name = expect('name').value;
+      expectOp('::');
+      return { type: 'Label', name, line: t.line };
+    }
 
     // expression statement: call or assignment
     const first = parsePrefixExpr();

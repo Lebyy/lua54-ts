@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-94_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-104_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_5-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_6-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -75,6 +75,10 @@ gmatch count   : 3
 resume/yield   : 2 then 42
 wrap generator : 1,4,9
 status/type    : dead / thread
+
+── slice #6 — goto / labels (including goto continue in loops)
+odd sum 1..6   : 9
+backward loop  : 3
 ``` Running forward again produces the same result because the restored state **is** the real state.
 
 ## 🚀 Run it
@@ -82,7 +86,7 @@ status/type    : dead / thread
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 94 tests (node --test)
+npm test             # 104 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -121,7 +125,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 - **`src/parser.js`** — recursive-descent statements + Pratt expressions with Lua precedence and right-associative `..` / `^`.
 - **`src/compiler.js`** — emits stack bytecode (~40 opcodes). Locals live in **cells** so closures capture them by reference; blocks free names at scope exit; numeric `for` creates a fresh loop-variable cell per iteration (Lua 5.4).
 - **`src/vm.js`** — frames, operand stacks, call/return with multiple results, `pcall`/error unwinding, metatables, builtins, and **snapshot/restore**.
-- **`src/stdlib.js`** — the `string`, `table`, `math` and `coroutine` libraries plus `pairs`/`ipairs`/`next`/`select` (slices #2–#5); **`src/pattern.js`** — the Lua pattern engine; **`src/values.js`** — value model incl. `LuaThread`.
+- **`src/stdlib.js`** — the `string`, `table`, `math` and `coroutine` libraries plus `pairs`/`ipairs`/`next`/`select` (slices #2–#5); **`src/pattern.js`** — the Lua pattern engine; **`src/values.js`** — value model incl. `LuaThread`; `goto`/labels live in `src/parser.js` + `src/compiler.js`.
 - **`src/values.js`** — value model: `nil`→`null`, integer→`bigint` (64-bit wrap), float→`number`, string, table/closure/native classes.
 - **`bin/lua54-ts.js`** — CLI runner (`--trace` prints every instruction).
 
@@ -129,7 +133,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 
 ## 📋 Scope and limits
 
-**Supported (slice #5 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #6 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -139,13 +143,14 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 - Builtins: `print`, `type`, `tostring`, `tonumber` (with base), `error`, `assert`, `pcall`, `pairs`, `ipairs`, `next`, `select`, the metatable/raw helpers above.
 - `math` library: `abs`, `floor`, `ceil`, `max`, `min`, `sqrt`, `fmod`, `modf`, `tointeger`, `type`, `randomseed`, `random` (deterministic xorshift32 when seeded), `pi`, `huge`, `maxinteger`, `mininteger`.
 - **Coroutines**: `coroutine.create`, `resume`, `yield` (values both ways, multiple values), `status` (`suspended`/`running`/`normal`/`dead`), `wrap`, `running`, `isyieldable`; errors inside a coroutine propagate through `resume` and kill it; `type(co) == "thread"`; coroutines nest and can yield from recursive calls.
+- **`goto` / labels**: `goto name`, `::name::`, forward and backward jumps, jumps across nested blocks and out of loops, `goto continue` inside numeric and generic `for` loops; compile-time checks for a missing label, a duplicate label, and "jumps into the scope of local 'x'".
 - `string` library: `len`, `sub`, `upper`, `lower`, `rep`, `reverse`, `byte`, `char`, `format` (`%d %i %u %o %x %X %c %s %q %f %e %g` with width/flags/precision), `find` (pattern or plain), `match`, `gmatch`, `gsub` (string/table/function replacement, `%0`–`%9`, max count), plus method syntax `("abc"):upper()`.
 - **Lua patterns**: classes `%a %c %d %g %l %p %s %u %w %x %z` and uppercase complements, sets `[...]` / `[^...]` with ranges, quantifiers `* + - ?`, anchors `^`/`$`, captures incl. position captures `()`, back-references `%1`–`%9`, `%bxy`, `%f[set]`.
 - `table` library: `insert`, `remove`, `concat`, `sort` (default or comparator), `unpack`.
 
 **Not yet implemented (honest gaps):**
 
-- `goto`/labels, `debug`, `os`, `io`.
+- `debug`, `os`, `io`, `utf8`.
 - Standard libraries: **no** `os`, `io`, `debug`. `string.format` covers the common conversions, not the full C set. `math.random` is a deterministic xorshift32 (not the C rand sequence), so seeded numbers differ from PUC Lua. Pattern matching is a hand-written engine: it follows Lua 5.4 semantics on the tested cases, but pathological patterns can backtrack slowly and `%f`/`%b` edge cases are only lightly covered.
 - String indexing follows JS UTF-16 code units (so a non-BMP character counts as 2); `char` accepts 0–255. `string.format` supports the common conversions above, not the full C set; `%q` is Lua-ish, not byte-identical.
 - `pairs` iterates in insertion order (deterministic, unlike PUC Lua's arbitrary order); `table.sort` is a stable insertion sort — correct but O(n²) on large tables.
@@ -158,7 +163,7 @@ vm.history.length;       // snapshots currently kept (bounded by maxHistory, def
 ## 🧨 Tests
 
 ```sh
-npm test          # 94 tests, node:test, zero dependencies
+npm test          # 104 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -171,12 +176,13 @@ npm test          # 94 tests, node:test, zero dependencies
 - `test/varargs.test.js` — `...` in returns/calls/assignments/table constructors, `select('#', ...)` and `select(n, ...)`, fixed params plus `...`, nested frames, rewind across vararg frames, parse-time `...` outside a vararg function, and the nested multi-value marker regression.
 - `test/pattern.test.js` — `find` (pattern/plain/init/captures/position captures), `match`, classes/sets/ranges/complements, quantifiers (greedy/lazy/optional/plus), back-references, `%b`/`%f`, `gmatch` iteration, `gsub` with string/table/function replacements and max count, malformed-pattern errors, patterns under `rewind`.
 - `test/coroutine.test.js` — create/resume/yield value flow, status transitions and `type()`, multiple yields, dead-coroutine resume, error propagation, yield outside a coroutine, `wrap`, nested generators, host `step()` interleaving, recursive yields.
+- `test/goto.test.js` — backward/forward jumps, `goto continue` in numeric and generic loops, jumps across nested blocks, out of loops, `goto` inside functions, duplicate/missing labels, "jumps into the scope of local" errors, break+goto in one loop, rewind safety.
 
 CI runs on Node **20** and **22** and also executes the demo — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ## 🗺️ Next slices
 
-- `goto`/labels, then `os`/`io` basics and `utf8`; breakpoints on top of `step()`/`inspect()`.
+- `os`/`io` basics and `utf8`, then breakpoints on top of `step()`/`inspect()`.
 - Breakpoints/watchpoints on top of `step()`/`inspect()`, and a `vm.trace()` ring buffer.
 - Run a subset of the official Lua test suite and publish a real pass-rate instead of "subset".
 

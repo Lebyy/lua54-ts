@@ -134,3 +134,21 @@ s5.run();
 console.log(`resume/yield   : ${s5.results[0]} then ${s5.results[1]}`);
 console.log(`wrap generator : ${s5.results[2]}`);
 console.log(`status/type    : ${s5.results[3]} / ${s5.results[4]}`);
+
+rule('slice #6 — goto / labels (including goto continue in loops)');
+const s6 = createVM(`
+  local sum = 0
+  for i = 1, 6 do
+    if i % 2 == 0 then goto continue end
+    sum = sum + i
+    ::continue::
+  end
+  local i = 0
+  ::again::
+  i = i + 1
+  if i < 3 then goto again end
+  return sum, i
+`);
+s6.run();
+console.log(`odd sum 1..6   : ${s6.results[0]}`);
+console.log(`backward loop  : ${s6.results[1]}`);

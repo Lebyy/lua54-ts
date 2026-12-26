@@ -48,10 +48,11 @@ test('parser: table constructors', () => {
   assert.equal(t.fields[0].key.value, 'a');
 });
 
-test('parser: remaining limits are explicit errors', () => {
+test('parser: goto/labels parse, malformed input errors', () => {
   assert.equal(parse('for k, v in pairs(t) do end').body[0].type, 'ForIn');
   assert.equal(parse('local function f(...) end').body[0].func.isVararg, true);
-  assert.throws(() => parse('goto done'), /goto/);
+  assert.equal(parse('goto done').body[0].type, 'Goto');
+  assert.equal(parse('::done::').body[0].type, 'Label');
   assert.throws(() => parse('x ='), LuaSyntaxError);
   assert.throws(() => parse('local = 1'), LuaSyntaxError);
 });

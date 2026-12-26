@@ -191,7 +191,7 @@ export function tokenize(source) {
     const three = source.slice(i, i + 3);
     if (three === '...') { tokens.push({ type: 'op', value: '...', line }); i += 3; continue; }
     const two = source.slice(i, i + 2);
-    if (['//', '..', '==', '~=', '<=', '>=', '<<', '>>'].includes(two)) {
+    if (['//', '..', '==', '~=', '<=', '>=', '<<', '>>', '::'].includes(two)) {
       tokens.push({ type: 'op', value: two, line });
       i += 2;
       continue;

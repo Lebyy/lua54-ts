@@ -7,6 +7,9 @@ import { parse, LuaSyntaxError } from './parser.js';
 class FuncState {
   constructor(parent, name, params = [], isVararg = false) {
     this.parent = parent;
+    this.labels = new Map();   // name -> code index
+    this.gotos = [];           // { name, pc, line, depth, locals }
+    this.blockStack = [];      // active blocks for scope validation
     this.proto = {
       name: name || null,
       params: [...params],
@@ -82,8 +85,31 @@ export function compile(source, { chunkName = '<chunk>' } = {}) {
   const fs = new FuncState(null, chunkName, [], ast.isVararg);
   compileBlock(fs, ast.body);
   fs.emit('RET', 0, 0, 0);
+  resolveGotos(fs);
   fs.proto.nslots = Math.max(fs.maxSlot, fs.nextSlot, fs.proto.params.length);
   return fs.proto;
+}
+
+// Resolve `goto` targets and reject jumps into the scope of a local that is
+// not visible at the goto. A label's visibility is the set of locals active
+// where it is declared; a backward jump is always safe because the locals at
+// the label already existed when control passed the label the first time.
+function resolveGotos(fs) {
+  for (const g of fs.gotos) {
+    const label = fs.labels.get(g.name);
+    if (label === undefined) throw new LuaSyntaxError(`no visible label '${g.name}' for goto`, g.line);
+    fs.proto.code[g.pc].a = label.pc;
+    // A forward jump must not enter the scope of a local declared between the
+    // goto and the label: that local would be read before it was assigned.
+    if (label.pc > g.pc) {
+      const visible = new Set(g.locals.map((l) => l.name));
+      for (const name of label.locals) {
+        if (!visible.has(name)) {
+          throw new LuaSyntaxError(`jumps into the scope of local '${name}'`, g.line);
+        }
+      }
+    }
+  }
 }
 
 function resolveUpvalue(fs, name) {
@@ -411,6 +437,21 @@ function compileStmt(fs, stmt) {
       }
       break;
     }
+    case 'Label': {
+      if (fs.labels.has(stmt.name)) throw new LuaSyntaxError(`label '${stmt.name}' already defined`, line);
+      fs.labels.set(stmt.name, {
+        pc: fs.proto.code.length,
+        locals: fs.locals.map((l) => l.name),
+      });
+      break;
+    }
+    case 'Goto': {
+      fs.gotos.push({
+        name: stmt.name, pc: fs.emit('JMP', -1, 0, line), line,
+        depth: fs.depth, locals: fs.locals.map((l) => ({ name: l.name, depth: l.depth })),
+      });
+      break;
+    }
     case 'Break': {
       const loop = fs.loopStack[fs.loopStack.length - 1];
       if (!loop) throw new LuaSyntaxError('break outside loop', line);
@@ -452,6 +493,7 @@ function compileFunction(parent, fnNode, nameHint) {
   const fs = new FuncState(parent, fnNode.name || nameHint || null, fnNode.params, fnNode.isVararg);
   compileBlock(fs, fnNode.body.body);
   fs.emit('RET', 0, 0, fnNode.line || 0);
+  resolveGotos(fs);
   fs.proto.nslots = Math.max(fs.maxSlot, fs.nextSlot, fnNode.params.length);
   return fs.proto;
 }
