@@ -3,7 +3,7 @@
 
 import {
   LuaTable, LuaClosure, LuaNative, LuaRuntimeError, Multi, multi,
-  luaType, truthy, formatNumber, formatValue,
+  LuaThread, luaType, truthy, formatNumber, formatValue,
 } from './values.js';
 import { compile } from './compiler.js';
 import { installStdlib } from './stdlib.js';
@@ -34,6 +34,10 @@ export class LuaVM {
     this.result = null;
     this.maxHistory = options.maxHistory ?? 2000;
     this.history = [];
+    this.yielded = null;        // set by coroutine.yield, consumed by resume()
+    this.coroutineDepth = 0;    // > 0 while a coroutine is running (history off)
+    this.currentWant = 0;       // want of the native call currently executing
+    this.activeThreads = [];    // coroutine stack: 'normal' vs 'running'
     installBuiltins(this);
     installStdlib(this);
     this.frames = [this.makeFrame(new LuaClosure(mainProto, []), [])];
@@ -59,7 +63,7 @@ export class LuaVM {
     if (this.done) {
       return { done: true, op: null, line: null, pc: 0, depth: this.frames.length, steps: this.steps };
     }
-    if (this.maxHistory > 0) {
+    if (this.maxHistory > 0 && this.coroutineDepth === 0) {
       this.history.push(this.snapshot());
       if (this.history.length > this.maxHistory) this.history.shift();
     }
@@ -283,7 +287,15 @@ export class LuaVM {
       return;
     }
     if (fn instanceof LuaNative) {
-      const res = fn.fn(this, args);
+      const prevWant = this.currentWant;
+      this.currentWant = want;
+      let res;
+      try {
+        res = fn.fn(this, args);
+      } finally {
+        this.currentWant = prevWant;
+      }
+      if (this.yielded) return; // coroutine.yield: results arrive on resume
       const results = res instanceof Multi ? res.values : [res === undefined ? null : res];
       this.pushResults(caller, results, want);
       return;
@@ -613,6 +625,84 @@ export class LuaVM {
     this.history.length -= take;
     this.restore(snap);
     return true;
+  }
+
+  /* --------------------------------------------------------- coroutines */
+
+  /** Start or continue `co`; returns [true, ...values] or [false, err]. */
+  resumeThread(co, args) {
+    if (co.status === 'dead') return [false, 'cannot resume dead coroutine'];
+    if (co.status === 'running') return [false, 'cannot resume non-suspended coroutine'];
+    if (co.status === 'normal') return [false, 'cannot resume non-suspended coroutine'];
+
+    const outer = {
+      frames: this.frames, done: this.done, results: this.results, result: this.result,
+    };
+    if (co.frames === null) {
+      const fn = co.fn;
+      if (fn instanceof LuaNative) {
+        try {
+          const res = fn.fn(this, args);
+          const values = res instanceof Multi ? res.values : [res === undefined ? null : res];
+          co.status = 'dead';
+          return [true, ...values];
+        } catch (e) {
+          if (e instanceof LuaRuntimeError) { co.status = 'dead'; return [false, e.message]; }
+          throw e;
+        }
+      }
+      if (!(fn instanceof LuaClosure)) {
+        co.status = 'dead';
+        return [false, `attempt to call a ${luaType(fn)} value`];
+      }
+      co.frames = [this.makeFrame(fn, args)];
+    } else if (co.yieldFrame !== null) {
+      // deliver the resume arguments as the results of the yield call
+      this.pushResults(co.yieldFrame, args, co.yieldWant);
+      co.yieldFrame = null;
+      co.yieldWant = 0;
+    }
+
+    co.status = 'running';
+    this.activeThreads.push(co);
+    this.frames = co.frames;
+    this.done = false;
+    this.results = [];
+    this.result = null;
+    this.coroutineDepth += 1;
+    try {
+      while (!this.done) {
+        this.step();
+        if (this.yielded) break;
+      }
+      if (this.yielded) {
+        const y = this.yielded;
+        this.yielded = null;
+        co.frames = this.frames;
+        co.status = 'suspended';
+        co.yieldFrame = y.frame;
+        co.yieldWant = y.want;
+        return [true, ...y.values];
+      }
+      co.status = 'dead';
+      co.results = this.results;
+      co.frames = null;
+      return [true, ...this.results];
+    } catch (e) {
+      if (e instanceof LuaRuntimeError) {
+        co.status = 'dead';
+        co.frames = null;
+        return [false, e.message];
+      }
+      throw e;
+    } finally {
+      this.coroutineDepth -= 1;
+      this.activeThreads.pop();
+      this.frames = outer.frames;
+      this.done = outer.done;
+      this.results = outer.results;
+      this.result = outer.result;
+    }
   }
 }
 

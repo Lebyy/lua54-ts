@@ -115,3 +115,22 @@ s4.run();
 console.log(`match          : ${s4.results[0]}`);
 console.log(`gsub           : ${s4.results[1]}`);
 console.log(`gmatch count   : ${s4.results[2]}`);
+
+rule('slice #5 — coroutines: create / resume / yield / status / wrap');
+const s5 = createVM(`
+  local co = coroutine.create(function(a)
+    local b = coroutine.yield(a + 1)
+    return b * 2
+  end)
+  local ok1, first = coroutine.resume(co, 1)
+  local ok2, second = coroutine.resume(co, 21)
+  local gen = coroutine.wrap(function()
+    for i = 1, 3 do coroutine.yield(i * i) end
+  end)
+  local squares = { gen(), gen(), gen() }
+  return first, second, table.concat(squares, ","), coroutine.status(co), type(co)
+`);
+s5.run();
+console.log(`resume/yield   : ${s5.results[0]} then ${s5.results[1]}`);
+console.log(`wrap generator : ${s5.results[2]}`);
+console.log(`status/type    : ${s5.results[3]} / ${s5.results[4]}`);

@@ -2,7 +2,7 @@
 // Everything here is plain JS over the VM's existing value model (strings are
 // JS strings, so byte offsets are UTF-8 byte offsets computed on demand).
 
-import { LuaTable, LuaClosure, LuaNative, LuaRuntimeError, multi, luaType } from './values.js';
+import { LuaTable, LuaClosure, LuaNative, LuaRuntimeError, LuaThread, multi, luaType } from './values.js';
 import * as pat from './pattern.js';
 
 /* ------------------------------------------------------------ helpers */
@@ -450,12 +450,70 @@ export function installIterators(vm) {
   }));
 }
 
+export function installCoroutineLibrary(vm) {
+  const lib = new LuaTable();
+  const def = (name, fn) => lib.entries.set(name, new LuaNative(name, fn));
+
+  def('create', (self, args) => {
+    const fn = args[0];
+    if (!(fn instanceof LuaClosure || fn instanceof LuaNative)) throw argError(1, 'create', 'function expected');
+    return new LuaThread(fn);
+  });
+
+  def('resume', (self, args) => {
+    const co = args[0];
+    if (!(co instanceof LuaThread)) throw argError(1, 'resume', 'thread expected');
+    const out = self.resumeThread(co, args.slice(1));
+    if (out[0]) return multi(true, ...out.slice(1));
+    return multi(false, out[1]);
+  });
+
+  def('yield', (self, args) => {
+    if (self.coroutineDepth === 0 || self.activeThreads.length === 0) {
+      throw new LuaRuntimeError('attempt to yield from outside a coroutine');
+    }
+    const co = self.activeThreads[self.activeThreads.length - 1];
+    self.yielded = { values: args, want: self.currentWant, frame: self.frames[self.frames.length - 1] };
+    return null;
+  });
+
+  def('status', (self, args) => {
+    const co = args[0];
+    if (!(co instanceof LuaThread)) throw argError(1, 'status', 'thread expected');
+    if (co.status === 'running') return 'running';
+    if (co.status === 'dead') return 'dead';
+    if (self.activeThreads.includes(co)) return 'normal';
+    return 'suspended';
+  });
+
+  def('wrap', (self, args) => {
+    const fn = args[0];
+    if (!(fn instanceof LuaClosure || fn instanceof LuaNative)) throw argError(1, 'wrap', 'function expected');
+    const co = new LuaThread(fn);
+    return new LuaNative('wrap', (vm2, wargs) => {
+      const out = vm2.resumeThread(co, wargs);
+      if (!out[0]) throw new LuaRuntimeError(out[1]);
+      return multi(...out.slice(1));
+    });
+  });
+
+  def('isyieldable', (self) => self.coroutineDepth > 0);
+  def('running', (self) => {
+    if (self.activeThreads.length === 0) return multi(null, true);
+    return multi(self.activeThreads[self.activeThreads.length - 1], false);
+  });
+
+  vm.globals.entries.set('coroutine', lib);
+  return lib;
+}
+
 export function installStdlib(vm) {
   installStringLibrary(vm);
   installTableLibrary(vm);
   installIterators(vm);
   installMathLibrary(vm);
   installSelect(vm);
+  installCoroutineLibrary(vm);
 }
 
 /* ----------------------------------------------------------- math lib */

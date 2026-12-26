@@ -23,6 +23,18 @@ export class LuaNative {
   }
 }
 
+// Slice #5: coroutine handle. Owns its own frame stack while suspended.
+export class LuaThread {
+  constructor(fn) {
+    this.fn = fn;
+    this.frames = null;       // frame stack, swapped into the VM while running
+    this.status = 'suspended'; // suspended | running | normal | dead
+    this.yieldFrame = null;    // frame that called yield
+    this.yieldWant = 0;        // how many values that call site wants
+    this.results = [];
+  }
+}
+
 export class LuaRuntimeError extends Error {
   constructor(message, { line = null, value } = {}) {
     super(line ? `${message} (line ${line})` : message);
@@ -47,6 +59,7 @@ export function luaType(v) {
   if (typeof v === 'string') return 'string';
   if (v instanceof LuaTable) return 'table';
   if (v instanceof LuaClosure || v instanceof LuaNative) return 'function';
+  if (v instanceof LuaThread) return 'thread';
   return 'userdata';
 }
 
