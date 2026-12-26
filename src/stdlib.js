@@ -749,30 +749,83 @@ export function installMathLibrary(vm) {
     return null;
   });
 
-  let seed = 0x9e3779b9;
-  const next = () => {
-    // xorshift32 — deterministic, same sequence on every platform
-    seed ^= seed << 13; seed >>>= 0;
-    seed ^= seed >>> 17;
-    seed ^= seed << 5; seed >>>= 0;
-    return seed / 0x100000000;
+  // Pseudo-random generator: PUC Lua 5.4's xoshiro256** (lmathlib.c).
+  // State is four unsigned 64-bit words; `setseed` mirrors lua's
+  // {n1, 0xff, n2, 0} initial state followed by 16 discarded outputs, so
+  // math.randomseed(n) yields the same sequence as lua 5.4.
+  const M64 = (1n << 64n) - 1n;
+  const rotl64 = (x, n) => ((x << BigInt(n)) | (x >> BigInt(64 - n))) & M64;
+  const nextRandRaw = (s) => {
+    const s0 = s[0];
+    const s1 = s[1];
+    const s2 = s[2] ^ s0;
+    const s3 = s[3] ^ s1;
+    const res = rotl64((s1 * 5n) & M64, 7) * 9n & M64;
+    s[0] = (s0 ^ s3) & M64;
+    s[1] = (s1 ^ s2) & M64;
+    s[2] = (s2 ^ ((s1 << 17n) & M64)) & M64;
+    s[3] = rotl64(s3, 45);
+    return res;
+  };
+  const toSigned = (u) => (u >= (1n << 63n) ? u - (1n << 64n) : u);
+  const asU64 = (v) => {
+    const n = typeof v === 'bigint' ? v : Math.trunc(Number(v));
+    return BigInt(n) & M64;
+  };
+  const randState = [0n, 0xffn, 0n, 0n];
+  const nextRand = () => nextRandRaw(randState);
+  const setSeed = (n1, n2) => {
+    randState[0] = asU64(n1);
+    randState[1] = 0xffn; // avoid a zero state
+    randState[2] = asU64(n2);
+    randState[3] = 0n;
+    for (let i = 0; i < 16; i += 1) nextRand(); // discard initial values to "spread" seed
+  };
+  setSeed(0n, 0n);
+  // Project 'ran' into [0, n] (lmathlib.c project): mask to the smallest
+  // Mersenne number >= n, redrawing on rejection.
+  const project = (ran, n) => {
+    if ((n & (n + 1n)) === 0n) return ran & n; // n + 1 is a power of 2: no bias
+    let lim = n;
+    lim = (lim | (lim >> 1n)) & M64;
+    lim = (lim | (lim >> 2n)) & M64;
+    lim = (lim | (lim >> 4n)) & M64;
+    lim = (lim | (lim >> 8n)) & M64;
+    lim = (lim | (lim >> 16n)) & M64;
+    lim = (lim | (lim >> 32n)) & M64;
+    let r = ran & lim;
+    while (r > n) r = nextRand() & lim;
+    return r;
   };
   def('randomseed', (self, args) => {
-    const v = args[0] === undefined ? 0 : args[0];
-    seed = (Number(typeof v === 'bigint' ? v : Math.trunc(v)) >>> 0) || 1;
-    return null;
+    let n1;
+    let n2;
+    if (args.length === 0) {
+      n1 = BigInt(Date.now());
+      n2 = asU64(BigInt(Math.floor(Math.random() * 0x100000000)) << 32n);
+    } else {
+      n1 = checkInt(args, 0, 'randomseed') === undefined ? 0n : BigInt(checkInt(args, 0, 'randomseed'));
+      n2 = args.length > 1 ? BigInt(checkInt(args, 1, 'randomseed', 0)) : 0n;
+    }
+    setSeed(n1, n2);
+    return multi(n1, n2);
   });
   def('random', (self, args) => {
-    if (args.length === 0) return next();
+    const rv = nextRand();
+    if (args.length === 0) return Number(rv >> 11n) * (0.5 / 2 ** 52); // I2d: top 53 bits
+    let low = 1n;
+    let up;
     if (args.length === 1) {
-      const m = checkInt(args, 0, 'random');
-      if (m < 1) throw argError(1, 'random', 'interval is empty');
-      return BigInt(Math.floor(next() * m) + 1);
+      up = BigInt(checkInt(args, 0, 'random'));
+      if (up === 0n) return toSigned(rv); // full-range integer
+    } else if (args.length === 2) {
+      low = BigInt(checkInt(args, 0, 'random'));
+      up = BigInt(checkInt(args, 1, 'random'));
+    } else {
+      throw new LuaRuntimeError("wrong number of arguments");
     }
-    const lo = checkInt(args, 0, 'random');
-    const hi = checkInt(args, 1, 'random');
-    if (lo > hi) throw argError(2, 'random', 'interval is empty');
-    return BigInt(Math.floor(next() * (hi - lo + 1)) + lo);
+    if (low > up) throw argError(1, 'random', 'interval is empty');
+    return project(rv, up - low) + low;
   });
 
   lib.entries.set('pi', Math.PI);

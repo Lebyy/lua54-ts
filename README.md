@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-167_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-193_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_11-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_12-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -98,7 +98,7 @@ table.pack/move: a-b-c (n=3)
 os.date UTC    : 2026-01-01 00:00:00
 os.tmpname     : string
 
-── slice #11 — breakpoints, watchpoints, and a bounded vm.trace()
+── slice #12 — breakpoints, watchpoints, and a bounded vm.trace()
 breakpoint hit : line 3 at step 5 (depth 1)
 watchpoints    : 0->1, 1->3, 3->6, 6->10, 10->15
 trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
@@ -109,7 +109,7 @@ trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 167 tests (node --test)
+npm test             # 193 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -137,7 +137,7 @@ vm.inspect();            // { done, steps, depth, results, frames: [{ name, line
 vm.rewind(12);           // roll back 12 instructions (true/false); throws if history is disabled
 vm.history.length;       // snapshots currently kept (bounded by maxHistory, default 2000)
 
-// debugging depth (slice #11) — all deterministic and rewind-safe
+// debugging depth (slice #12) — all deterministic and rewind-safe
 vm.addBreakpoint(3);      // step() sets hitBreakpoint when the line runs
 vm.removeBreakpoint(3);   // or vm.clearBreakpoints()
 vm.runToBreakpoint();     // step until a breakpoint or the end → { hit, line, steps, ... }
@@ -166,7 +166,7 @@ vm.disableTrace();        // stops and clears
 
 ## 📋 Scope and limits
 
-**Supported (slice #11 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #12 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -174,7 +174,7 @@ vm.disableTrace();        // stops and clears
 - Functions: closures/upvalues (shared cells, per-iteration loop variables), recursion, variable shadowing, `pcall`/`error`/`assert`, multiple return values via `return a, b`, call expansion and `...`; varargs (`...`, `select('#', ...)`, `select(n, ...)`, table constructors `{...}`) with the Lua rule that `...` is only valid in a vararg function (the main chunk is one).
 - Tables/metatables: constructors (`{}`, `{1,2}`, `k = v`, `[k] = v`), integer/float key normalization, `#t` sequence length, `__index` (table or function), `__newindex` (table or function), `__call`, `__tostring`, `setmetatable`/`getmetatable`/`rawget`/`rawset`.
 - Builtins: `print`, `type`, `tostring`, `tonumber` (with base), `error`, `assert`, `pcall`, `pairs`, `ipairs`, `next`, `select`, the metatable/raw helpers above.
-- `math` library: `abs`, `floor`, `ceil`, `max`, `min`, `sqrt`, `fmod`, `modf`, `tointeger`, `type`, `randomseed`, `random` (deterministic xorshift32 when seeded), `pi`, `huge`, `maxinteger`, `mininteger`.
+- `math` library: `abs`, `floor`, `ceil`, `max`, `min`, `sqrt`, `fmod`, `modf`, `tointeger`, `type`, `randomseed`, `random` (PUC 5.4 xoshiro256**, byte-identical seeded sequences), `pi`, `huge`, `maxinteger`, `mininteger`.
 - **Coroutines**: `coroutine.create`, `resume`, `yield` (values both ways, multiple values), `status` (`suspended`/`running`/`normal`/`dead`), `wrap`, `running`, `isyieldable`; errors inside a coroutine propagate through `resume` and kill it; `type(co) == "thread"`; coroutines nest and can yield from recursive calls.
 - **`goto` / labels**: `goto name`, `::name::`, forward and backward jumps, jumps across nested blocks and out of loops, `goto continue` inside numeric and generic `for` loops; compile-time checks for a missing label, a duplicate label, and "jumps into the scope of local 'x'".
 - **`utf8` library** (positions are UTF-8 **byte** offsets): `utf8.len` (returns `nil, pos` on an invalid byte), `utf8.char`, `utf8.codepoint`, `utf8.codes`, `utf8.offset`, `utf8.charpattern`; `\u{XXXX}` escapes in strings.
@@ -188,7 +188,7 @@ vm.disableTrace();        // stops and clears
 **Not yet implemented (honest gaps):**
 
 - `os`/`io`/`debug` are subsets: no `os.execute`, no `io.popen`/`io.tmpfile`/binary modes beyond `b` being accepted, no `debug.sethook`/`getlocal`/`setlocal`/`upvalueid`. `os.exit` does not terminate the host process — it sets `vm.exitCode`/`vm.exited` and stops the VM. `os.tmpname` creates a unique path inside a fresh temp directory but does not create the file. `string.*` positions are UTF-16 code units while `utf8.*` positions are UTF-8 bytes — mixing them needs care.
-- `string.format` implements the full specifier set above with width/precision/flags, but `%g`/`%a` edge cases follow JS arithmetic and are not guaranteed byte-identical to glibc for every value. `math.random` is a deterministic xorshift32 (not the C rand sequence), so seeded numbers differ from PUC Lua. Pattern matching is a hand-written engine: it follows Lua 5.4 semantics on the tested cases, but pathological patterns can backtrack slowly and `%f`/`%b` edge cases are only lightly covered.
+- `string.format` implements the full specifier set above with width/precision/flags, but `%g`/`%a` edge cases follow JS arithmetic and are not guaranteed byte-identical to glibc for every value. `math.random` is PUC Lua 5.4's xoshiro256** and matches its seeded sequences; `math.randomseed()` with no argument uses the clock plus a JS random value, so the two returned seed parts are not portable. Pattern matching is a hand-written engine: it follows Lua 5.4 semantics on the tested cases, but pathological patterns can backtrack slowly and `%f`/`%b` edge cases are only lightly covered.
 - String indexing follows JS UTF-16 code units (so a non-BMP character counts as 2); `char` accepts 0–255. `%q` output is Lua-readable but not guaranteed byte-identical to PUC Lua (e.g. float formatting).
 - `pairs` iterates in insertion order (deterministic, unlike PUC Lua's arbitrary order). `table.sort` is a stable merge sort; an inconsistent comparator is detected via a both-orders check and a final sortedness pass, so the classic bad comparators raise, though the detection point can differ from PUC Lua.
 - No `__eq`/`__lt`/`__le`/`__add`-style arithmetic metamethods (metatables cover indexing/call/tostring only); no `__gc`, weak tables, or GC (host GC handles memory).
@@ -201,7 +201,7 @@ vm.disableTrace();        // stops and clears
 ## 🧨 Tests
 
 ```sh
-npm test          # 167 tests, node:test, zero dependencies
+npm test          # 193 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -210,6 +210,7 @@ npm test          # 167 tests, node:test, zero dependencies
 - `test/rewind.test.js` — rewind restores pc/locals/done/steps, upvalue cells + globals + deterministic re-run, in-place table rollback with identity preserved, call-stack restoration, pcall/uncaught-error recovery, argument validation, `maxHistory` bounds/clamping, identical re-stepped opcode sequence, tables in upvalues, frames created after the snapshot.
 - `test/stdlib.test.js` — `string` (len/sub/upper/lower/rep/reverse/byte/char/format/find, method syntax), `table` (insert/remove/concat/sort/unpack, bounds and type errors), `pairs`/`ipairs`/`next`, and stdlib calls under `rewind`.
 - `test/math.test.js` — `math` (abs/floor/ceil/max/min/sqrt/fmod/modf/tointeger/type/constants, deterministic `randomseed`, argument errors), `tonumber` bases, `tostring` of all value kinds, integral-float formatting.
+- `test/rng.test.js` — xoshiro256** parity with real Lua 5.4.4: reference floats/integers/ranges/full-range draws for seeds 0, 1, 7, 42, 12345; two-part seeds; `randomseed` return values; re-seed reset; unbiased power-of-two projection; rewind stability.
 - `src/pattern.js` is the slice #4 pattern engine (find/nextMatch/captureValues), tested by `test/pattern.test.js`.
 - `test/varargs.test.js` — `...` in returns/calls/assignments/table constructors, `select('#', ...)` and `select(n, ...)`, fixed params plus `...`, nested frames, rewind across vararg frames, parse-time `...` outside a vararg function, and the nested multi-value marker regression.
 - `test/pattern.test.js` — `find` (pattern/plain/init/captures/position captures), `match`, classes/sets/ranges/complements, quantifiers (greedy/lazy/optional/plus), back-references, `%b`/`%f`, `gmatch` iteration, `gsub` with string/table/function replacements and max count, malformed-pattern errors, patterns under `rewind`.

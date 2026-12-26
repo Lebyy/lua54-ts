@@ -59,8 +59,10 @@ test('math.randomseed is deterministic; random ranges are inclusive', () => {
 });
 
 test('math.random argument errors', () => {
-  runErr('math.randomseed(1)\nreturn math.random(0)');
+  // math.random(0) is legal in Lua 5.4 (full-range integer); empty ranges error.
+  assert.equal(typeof vals('math.randomseed(1)\nreturn math.random(0)')[0], 'bigint');
   runErr('return math.random(5, 1)');
+  runErr('return math.random(-1)');
 });
 
 test('math errors on non-numbers', () => {

@@ -227,3 +227,14 @@ while (!s11.done) {
 console.log(`breakpoint hit : line ${bp.line} at step ${bp.steps} (depth ${bp.depth})`);
 console.log(`watchpoints    : ${watch.join(', ')}`);
 console.log(`trace tail     : ${s11.trace().map((t) => t.op).join(' ')} (bounded to 6)`);
+
+rule('slice #12 — xoshiro256** math.random parity with PUC Lua 5.4');
+const s12 = createVM(`
+  local a, b = math.randomseed(42)
+  return a, b, math.random(), math.random(100), math.random(1, 6), math.random(0)
+`);
+s12.run();
+const [sa, sb, f1, i1, r1, z1] = s12.results;
+console.log(`seed returned  : ${sa}, ${sb}`);
+console.log(`draws          : ${Number(f1).toPrecision(17)}, ${i1}, ${r1}, ${z1}`);
+console.log(`lua 5.4 ref    : 0.93081217803956817, 50, 4, -3807604385970496171`);
