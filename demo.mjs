@@ -355,3 +355,15 @@ const s21 = createVM(`
 s21.run();
 console.log(`getlocal/setlocal: ${s21.results[0]} -> ${s21.results[1]}`);
 console.log(`vararg name      : ${s21.results[2]}`);
+
+rule('slice #22 — debug.getupvalue / debug.setupvalue (PUC Lua 5.4.4)');
+const s22 = createVM(`
+  local n = 0
+  local function inc() n = n + 1 return n end
+  local function get() return n end
+  local name, val = debug.getupvalue(get, 1)
+  debug.setupvalue(get, 1, 100)
+  return tostring(name) .. "=" .. tostring(val), inc(), get()
+`);
+s22.run();
+console.log(`upvalue          : ${s22.results[0]} -> shared cell now ${s22.results[1]}/${s22.results[2]}`);

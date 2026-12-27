@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-2456_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-2470_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_21-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_22-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -118,7 +118,7 @@ trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 2456 tests (node --test)
+npm test             # 2470 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -175,7 +175,7 @@ vm.disableTrace();        // stops and clears
 
 ## 📋 Scope and limits
 
-**Supported (slice #21 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #22 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -189,7 +189,7 @@ vm.disableTrace();        // stops and clears
 - **`utf8` library** (positions are UTF-8 **byte** offsets): `utf8.len` (returns `nil, pos` on an invalid byte), `utf8.char`, `utf8.codepoint`, `utf8.codes`, `utf8.offset`, `utf8.charpattern`; `\u{XXXX}` escapes in strings.
 - **`os` subset**: `os.time` (no args or a date table), `os.clock`, `os.date` (`%Y %y %m %d %H %M %S %j %a %b %p %%`, `*t` table, `!` prefix for UTC), `os.getenv`, `os.difftime`, `os.remove`, `os.rename`, `os.tmpname`, `os.exit` (sets `vm.exitCode`/`vm.exited` instead of exiting the host).
 - **`io` subset**: `io.write` (to the VM's output buffer), `io.read` from a provided stdin buffer (`createVM(src, { stdin })`; `"l"`, `"L"`, `"a"`, `"n"`, or a byte count), `io.open` + `:read`/`:write`/`:close`/`:lines`/`:flush` on real files, `io.lines(path)`, `io.stdout`; a failed `io.open` returns `nil, message`.
-- **`debug` subset**: `debug.traceback([msg])` returns a string with the frames; `debug.getinfo(level)` / `debug.getinfo(fn)` returns `source`, `short_src`, `what`, `name`, `currentline`, `linedefined`, `lastlinedefined`, `func`, `nparams`, `isvararg`, `nups`; `debug.getlocal`/`debug.setlocal` read and write the live frame's locals (function-arg form returns the parameter names with `nil` values). `nups` omits PUC's implicit `_ENV` upvalue.
+- **`debug` subset**: `debug.traceback([msg])` returns a string with the frames; `debug.getinfo(level)` / `debug.getinfo(fn)` returns `source`, `short_src`, `what`, `name`, `currentline`, `linedefined`, `lastlinedefined`, `func`, `nparams`, `isvararg`, `nups`; `debug.getlocal`/`debug.setlocal` read and write the live frame's locals (function-arg form returns the parameter names with `nil` values); `debug.getupvalue`/`debug.setupvalue` read and write a closure's upvalue cells. `nups` omits PUC's implicit `_ENV` upvalue.
 - `string` library: `len`, `sub`, `upper`, `lower`, `rep`, `reverse`, `byte`, `char`, `format` (full specifier set `%d %i %u %o %x %X %f %F %e %E %g %G %a %A %c %s %q %%` with width, precision and flags `- + space # 0`), `find` (pattern or plain), `match`, `gmatch`, `gsub` (string/table/function replacement, `%0`–`%9`, max count), plus method syntax `("abc"):upper()`.
 - **Lua patterns**: classes `%a %c %d %g %l %p %s %u %w %x %z` and uppercase complements, sets `[...]` / `[^...]` with ranges, quantifiers `* + - ?`, anchors `^`/`$`, captures incl. position captures `()`, back-references `%1`–`%9`, `%bxy`, `%f[set]`.
 - `string.pack` / `string.packsize` / `string.unpack` (PUC Lua 5.4 formats `b B h H l L j J T iN IN f d n sN cN z x X !N < > =`, optional `pos` argument, next-position return), with 159 pack and 66 unpack golden vectors from real Lua 5.4.4.
@@ -211,7 +211,7 @@ vm.disableTrace();        // stops and clears
 ## 🧨 Tests
 
 ```sh
-npm test          # 2456 tests, node:test, zero dependencies
+npm test          # 2470 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -231,6 +231,7 @@ npm test          # 2456 tests, node:test, zero dependencies
 - `test/format.test.js` — `%d`/`%i` width/zero-pad/sign/precision, `%u`/`%o`/`%x`/`%X` unsigned 64-bit and `#`, `%f` precision/width/alt, `%e`/`%E` two-digit exponent, `%g`/`%G` trimming, `%a`/`%A` hex float, `%c`/`%s`/`%q`, inf/nan, format errors (bad specifier, missing arg, non-integer for `%d`).
 - `test/sort.test.js` — default and comparator sorts, stability with 20 equal-key items, 200-item scrambled and reversed inputs, invalid order function errors, incomparable types, rewind.
 - `test/os.test.js` — `os.remove`/`os.rename` on temp files (created and cleaned in `finally`), error triples for missing files, `os.tmpname` uniqueness, `os.exit` exit codes and that code after it does not run, `os.date` with `!` UTC vs local and `*t`.
+- `test/debug-upvalue.test.js` — 14 golden vectors from PUC Lua 5.4.4 for `debug.getupvalue`/`debug.setupvalue`: named upvalues, out-of-range/zero/none/C-function cases, shared cells visible through a second closure, and setting multiple upvalues.
 - `test/debug-golden.test.js` — 23 golden vectors from PUC Lua 5.4.4 for `debug.getlocal`/`debug.setlocal` (local order, negative indices as `(vararg)`, level vs function argument, out-of-range index, writing through to the live frame) plus `debug.getinfo` `nparams`/`isvararg`/`nups`.
 - `test/meta-index.test.js` — 28 golden vectors from PUC Lua 5.4.4 for `__index`/`__newindex`: table and function handlers, chained metatables (depth 3+), `rawget`/`rawset` bypass, assignment through `__newindex` when the key already exists, `nil` values, and the error when a numeric handler is indexed.
 - `test/meta-arith.test.js` — 39 golden vectors from PUC Lua 5.4.4 for `__add __sub __mul __div __idiv __mod __pow __unm __concat __len __eq __lt __le`: operand order, left-then-right lookup, table-only `__eq`, `__le` falling back to `not (b < a)`, string/number coercion, and missing-metamethod errors.

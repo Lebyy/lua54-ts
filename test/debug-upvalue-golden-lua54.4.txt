@@ -1,0 +1,14 @@
+U	1	get:1	OK	s:x=10
+U	2	get:2	OK	s:b=B
+U	3	get:oor	OK	s:nil,nil
+U	4	get:zero	OK	s:nil,nil
+U	5	get:none	OK	s:nil,nil
+U	6	get:cfunc	OK	s:nil,nil
+U	7	get:chain-name	OK	s:outer=O
+U	8	set:1	OK	s:x:99:99
+U	9	set:oor	ERR	bad argument #1 to 'tostring' (value expected)
+U	10	set:zero	ERR	bad argument #1 to 'tostring' (value expected)
+U	11	set:shared	OK	s:101:101
+U	12	set:nil	OK	s:nil
+U	13	set:cfunc	ERR	bad argument #1 to 'tostring' (value expected)
+U	14	set:two	OK	s:X

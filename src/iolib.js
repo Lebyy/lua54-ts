@@ -358,6 +358,39 @@ export function installDebugLibrary(vm) {
     throw argError(1, 'getlocal', 'function or level expected');
   });
 
+  const upvalueCells = (fn) => {
+    if (!fn) return null;
+    if (fn.upvalues && Array.isArray(fn.upvalues)) return fn.upvalues;
+    return null;
+  };
+  const upvalueName = (fn, i) => {
+    const names = fn && fn.proto && Array.isArray(fn.proto.upvalues) ? fn.proto.upvalues : [];
+    return names[i] ? names[i].name : null;
+  };
+
+  def('getupvalue', (self, args) => {
+    const fn = args[0];
+    const index = Number(args[1]);
+    const cells = upvalueCells(fn);
+    if (!cells) return multi();
+    if (!Number.isFinite(index) || index < 1 || index > cells.length) return multi();
+    const cell = cells[index - 1];
+    const name = upvalueName(fn, index - 1);
+    return multi(name === undefined ? null : name, cell && cell.value !== undefined ? cell.value : null);
+  });
+
+  def('setupvalue', (self, args) => {
+    const fn = args[0];
+    const index = Number(args[1]);
+    const value = args[2] === undefined ? null : args[2];
+    const cells = upvalueCells(fn);
+    if (!cells) return multi();
+    if (!Number.isFinite(index) || index < 1 || index > cells.length) return multi();
+    cells[index - 1].value = value;
+    const name = upvalueName(fn, index - 1);
+    return multi(name === undefined ? null : name);
+  });
+
   def('setlocal', (self, args) => {
     const lvl = Number(args[0]);
     const index = Number(args[1]);
