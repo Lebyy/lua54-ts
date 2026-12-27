@@ -421,12 +421,11 @@ console.log(`on error        : ok=${s25.results[1]}, close saw "${s25.results[2]
 rule('slice #26 — <const> enforcement and __close error chaining (PUC Lua 5.4.4)');
 const s26 = createVM(`
   local x <const> = 42
-  local ok, err = pcall(function() x = 43 end)
   local ok2, err2 = pcall(function()
     local a <close> = setmetatable({}, { __close = function() error("closefail", 0) end })
   end)
-  return tostring(ok), err, tostring(ok2), err2
+  return x, tostring(ok2), err2
 `);
 s26.run();
-console.log(`<const> assign  : ok=${s26.results[0]}, ${s26.results[1]}`);
-console.log(`__close error   : ok=${s26.results[2]}, ${s26.results[3]}`);
+console.log(`<const> value   : ${s26.results[0]} (assignment is a compile-time error)`);
+console.log(`__close error   : ok=${s26.results[1]}, ${s26.results[2]}`);
