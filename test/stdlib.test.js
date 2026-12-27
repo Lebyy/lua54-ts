@@ -39,7 +39,7 @@ test('string.format: integers, width, padding, %%, %s, %q', () => {
   assert.deepEqual(vals('return string.format("%x %X %#x %o", 255, 255, 255, 8)'), ['ff FF 0xff 10']);
   assert.deepEqual(vals('return string.format("%-4s|", "ab")'), ['ab  |']);
   assert.deepEqual(vals('return string.format("100%% %s", true)'), ['100% true']);
-  assert.deepEqual(vals('return string.format("%q", "a\\"b\\nc")'), ['"a\\"b\\nc"']);
+  assert.deepEqual(vals('return string.format("%q", "a\\"b\\nc")'), ['"a\\"b\\\nc"']);
   assert.deepEqual(vals('return string.format("%.2f %d", 3.14159, 3)'), ['3.14 3']);
   const vm = createVM('return string.format("%d", 3.9)');
   assert.throws(() => vm.run(), /number has no integer representation/);

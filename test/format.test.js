@@ -55,7 +55,7 @@ test('format %a/%A: hex float', () => {
 test('format %c/%s/%q and specials', () => {
   assert.deepEqual(vals('return string.format("%c%c", 65, 97)'), ['Aa']);
   assert.deepEqual(vals('return string.format("%s|%.3s|%5s", "hello", "hello", "hi")'), ['hello|hel|   hi']);
-  assert.deepEqual(vals('return string.format("%q", "a\\nb\\t\\"c\\"")'), ['"a\\nb\\t\\"c\\""']);
+  assert.deepEqual(vals('return string.format("%q", "a\\nb\\t\\"c\\"")'), ['"a\\\nb\\9\\"c\\""']);
   assert.deepEqual(vals('return string.format("%q %q %q", true, nil, 42)'), ['true nil 42']);
   assert.deepEqual(vals('return string.format("%s %s", 1.5, true)'), ['1.5 true']);
 });
@@ -67,7 +67,7 @@ test('format infinity and nan', () => {
 
 test('format errors: bad specifier, missing arg, non-integer for %d', () => {
   runErr('return string.format("%y", 1)', /invalid conversion/);
-  runErr('return string.format("%d")', /number expected/);
+  runErr('return string.format("%d")', /no value/);
   runErr('return string.format("%d", 3.9)', /no integer representation/);
   runErr('return string.format("%d", "x")', /number expected/);
 });

@@ -135,10 +135,13 @@ export function installStringLibrary(vm) {
       if (ch !== '%') { out += ch; i += 1; continue; }
       if (fmt[i + 1] === '%') { out += '%'; i += 2; continue; }
       const m = /^%([-+ #0]*)(\d*)(?:\.(\d+))?([diouxXeEfFgGaAqsc])/.exec(fmt.slice(i));
-      if (!m) throw new LuaRuntimeError(`invalid conversion in 'format' at '%${fmt.slice(i + 1, i + 2)}'`);
+      if (!m) throw new LuaRuntimeError(`invalid conversion '%${fmt.slice(i + 1, i + 2)}' to 'format'`);
       const [, flags, widthText, precisionText, conv] = m;
       const width = widthText ? Number(widthText) : 0;
       const precision = precisionText === undefined ? undefined : Number(precisionText);
+      const hasMods = flags !== '' || widthText !== '' || precisionText !== undefined;
+      if (conv === 'q' && hasMods) throw new LuaRuntimeError("specifier '%q' cannot have modifiers");
+      if (argi >= args.length) throw argError(argi, 'format', 'no value');
       const v = args[argi];
       argi += 1;
       i += m[0].length;
@@ -154,7 +157,7 @@ export function installStringLibrary(vm) {
       const int64 = () => {
         const n = num();
         if (typeof n === 'bigint') return n;
-        if (Number.isInteger(n)) return BigInt(n);
+        if (Number.isInteger(n) && n >= -9223372036854775808 && n < 9223372036854775808) return BigInt(n);
         throw argError(argi, 'format', 'number has no integer representation');
       };
 
@@ -232,7 +235,7 @@ export function installStringLibrary(vm) {
             if (conv === 'A') body = body.toUpperCase();
             if (isFinite(ax) && flags.includes('#')) body = body.replace('p', '.p').replace('0x0.p', '0x0.p');
           }
-          if (!isFinite(ax)) { body = body === 'nan' ? 'nan' : 'inf'; }
+          if (!isFinite(ax)) { body = isNaN(ax) ? (conv === 'E' || conv === 'G' || conv === 'A' ? 'NAN' : 'nan') : (conv === 'E' || conv === 'G' || conv === 'A' ? 'INF' : 'inf'); }
           const upper = conv === 'E' || conv === 'G' || conv === 'A' || conv === 'F';
           if (upper) body = body.toUpperCase();
           if (isFinite(ax)) {
@@ -749,7 +752,8 @@ function hexFloat(x, prec) {
   const e = Math.floor(Math.log2(x));
   let m = x / 2 ** e; // in [1, 2)
   let frac = (m - Math.floor(m)).toString(16).slice(2);
-  if (prec !== undefined) frac = frac.padEnd(prec, '0').slice(0, prec);
+  if (prec === undefined) { frac = frac.slice(0, 13).replace(/0+$/, ''); }
+  else frac = frac.padEnd(prec, '0').slice(0, prec);
   const whole = Math.floor(m).toString(16);
   const expSign = e < 0 ? '-' : '+';
   const expText = String(Math.abs(e)).padStart(1, '0');
@@ -757,17 +761,51 @@ function hexFloat(x, prec) {
 }
 
 // %q: a Lua-readable literal for the value
+// PUC Lua's %q for floats uses %a style: 0x1.8p+0 / -0x0p+0
+function hexFloatQ(v) {
+  if (Object.is(v, -0)) return '-0x0p+0';
+  if (v === 0) return '0x0p+0';
+  const neg = v < 0;
+  const dv = new DataView(new ArrayBuffer(8));
+  dv.setFloat64(0, Math.abs(v));
+  const hi = dv.getUint32(0);
+  const lo = dv.getUint32(4);
+  const expBits = (hi >>> 20) & 0x7ff;
+  let mantHi = hi & 0xfffff;
+  let exp;
+  let lead;
+  if (expBits === 0) {
+    // subnormal
+    exp = -1022;
+    lead = 0;
+  } else {
+    exp = expBits - 1023;
+    lead = 1;
+    // mantissa bits: hi 20 bits + lo 32 bits
+  }
+  let bits = (BigInt(mantHi) << 32n) | BigInt(lo);
+  let digits = '';
+  for (let i = 0; i < 13; i++) {
+    digits += Number((bits >> 48n) & 0xfn).toString(16);
+    bits = (bits << 4n) & ((1n << 52n) - 1n);
+  }
+  digits = digits.slice(0, 13);
+  digits = digits.replace(/0+$/, '');
+  const sign = neg ? '-' : '';
+  if (!digits) return `${sign}0x${lead}p${exp >= 0 ? '+' : '-'}${Math.abs(exp)}`;
+  return `${sign}0x${lead}.${digits}p${exp >= 0 ? '+' : '-'}${Math.abs(exp)}`;
+}
+
 function formatQ(v, vm) {
   if (v === null || v === undefined) return 'nil';
   if (typeof v === 'boolean') return v ? 'true' : 'false';
   if (typeof v === 'string') return quote(v);
   if (typeof v === 'bigint') return v.toString();
   if (typeof v === 'number') {
-    if (Number.isInteger(v) && Math.abs(v) < 1e15) return `${v}.0`;
     if (Number.isNaN(v)) return '(0/0)';
     if (v === Infinity) return '1e9999';
     if (v === -Infinity) return '-1e9999';
-    return String(v);
+    return hexFloatQ(v);
   }
   return vm.tostring(v);
 }
@@ -780,7 +818,20 @@ function pad(text, flags, width) {
 }
 
 function quote(s) {
-  return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t').replace(/\0/g, '\\0') + '"';
+  let out = '"';
+  for (let i = 0; i < s.length; i += 1) {
+    const c = s[i];
+    const code = s.charCodeAt(i);
+    if (c === '\\' || c === '"') out += '\\' + c;
+    else if (c === '\n') out += '\\\n';
+    else if (code < 32 || code === 127) {
+      const nx = s[i + 1];
+      if (nx !== undefined && nx >= '0' && nx <= '9') out += '\\' + String(code).padStart(3, '0');
+      else out += '\\' + String(code);
+      // full 3-digit form is always safe
+    } else out += c;
+  }
+  return out + '"';
 }
 
 /* ---------------------------------------------------------- table lib */

@@ -67,15 +67,33 @@ export function truthy(v) {
   return v !== null && v !== undefined && v !== false;
 }
 
+function g14(v) {
+  if (v === 0) return '0';
+  const prec = 14;
+  const exp = Math.floor(Math.log10(Math.abs(v)));
+  if (exp < -4 || exp >= prec) {
+    let t = v.toExponential(prec - 1);
+    let [m, e] = t.split('e');
+    if (m.includes('.')) m = m.replace(/0+$/, '').replace(/\.$/, '');
+    return `${m}e${e}`;
+  }
+  let t = v.toPrecision(prec);
+  if (t.includes('.')) t = t.replace(/0+$/, '').replace(/\.$/, '');
+  return t;
+}
+
 export function formatNumber(v) {
   if (typeof v === 'bigint') return v.toString();
   if (Number.isNaN(v)) return 'nan';
   if (v === Infinity) return 'inf';
   if (v === -Infinity) return '-inf';
   if (Object.is(v, -0)) return '-0.0';
-  if (Number.isInteger(v) && Math.abs(v) < 1e15) return `${v}.0`; // Lua floats: 3.0 prints "3.0"
-  return String(v);
+  const t = g14(v);
+  if (!t.includes('.') && !t.includes('e')) return `${t}.0`; // Lua floats: 3.0 prints "3.0"
+  return t;
 }
+
+export { g14 };
 
 export function formatValue(v) {
   if (v === null || v === undefined) return 'nil';

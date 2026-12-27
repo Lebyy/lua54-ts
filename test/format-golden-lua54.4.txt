@@ -1,0 +1,653 @@
+G	1	f:%d:0	OK	h:30
+G	2	f:%d:1	OK	h:31
+G	3	f:%d:-1	OK	h:2d31
+G	4	f:%d:255	OK	h:323535
+G	5	f:%d:-255	OK	h:2d323535
+G	6	f:%d:3.0	OK	h:33
+G	7	f:%d:3.14159	ERR	(number has no integer representation)
+G	8	f:%d:-0.0	OK	h:30
+G	9	f:%d:1e+20	ERR	(number has no integer representation)
+G	10	f:%d:1e-20	ERR	(number has no integer representation)
+G	11	f:%d:0.1	ERR	(number has no integer representation)
+G	12	f:%d:0.33333333333333	ERR	(number has no integer representation)
+G	13	f:%d:inf	ERR	(number has no integer representation)
+G	14	f:%d:-inf	ERR	(number has no integer representation)
+G	15	f:%d:nan	ERR	(number has no integer representation)
+G	16	f:%d:9.007199254741e+15	OK	h:39303037313939323534373430393932
+G	17	f:%d:9.2233720368548e+18	ERR	(number has no integer representation)
+G	18	f:%d:-9.2233720368548e+18	OK	h:2d39323233333732303336383534373735383038
+G	19	f:%d:str	ERR	(number expected, got string)
+G	20	f:%d:bool	ERR	(number expected, got boolean)
+G	21	f:%d:nil	ERR	(number expected, got nil)
+G	22	f:%i:0	OK	h:30
+G	23	f:%i:1	OK	h:31
+G	24	f:%i:-1	OK	h:2d31
+G	25	f:%i:255	OK	h:323535
+G	26	f:%i:-255	OK	h:2d323535
+G	27	f:%i:3.0	OK	h:33
+G	28	f:%i:3.14159	ERR	(number has no integer representation)
+G	29	f:%i:-0.0	OK	h:30
+G	30	f:%i:1e+20	ERR	(number has no integer representation)
+G	31	f:%i:1e-20	ERR	(number has no integer representation)
+G	32	f:%i:0.1	ERR	(number has no integer representation)
+G	33	f:%i:0.33333333333333	ERR	(number has no integer representation)
+G	34	f:%i:inf	ERR	(number has no integer representation)
+G	35	f:%i:-inf	ERR	(number has no integer representation)
+G	36	f:%i:nan	ERR	(number has no integer representation)
+G	37	f:%i:9.007199254741e+15	OK	h:39303037313939323534373430393932
+G	38	f:%i:9.2233720368548e+18	ERR	(number has no integer representation)
+G	39	f:%i:-9.2233720368548e+18	OK	h:2d39323233333732303336383534373735383038
+G	40	f:%i:str	ERR	(number expected, got string)
+G	41	f:%i:bool	ERR	(number expected, got boolean)
+G	42	f:%i:nil	ERR	(number expected, got nil)
+G	43	f:%u:0	OK	h:30
+G	44	f:%u:1	OK	h:31
+G	45	f:%u:-1	OK	h:3138343436373434303733373039353531363135
+G	46	f:%u:255	OK	h:323535
+G	47	f:%u:-255	OK	h:3138343436373434303733373039353531333631
+G	48	f:%u:3.0	OK	h:33
+G	49	f:%u:3.14159	ERR	(number has no integer representation)
+G	50	f:%u:-0.0	OK	h:30
+G	51	f:%u:1e+20	ERR	(number has no integer representation)
+G	52	f:%u:1e-20	ERR	(number has no integer representation)
+G	53	f:%u:0.1	ERR	(number has no integer representation)
+G	54	f:%u:0.33333333333333	ERR	(number has no integer representation)
+G	55	f:%u:inf	ERR	(number has no integer representation)
+G	56	f:%u:-inf	ERR	(number has no integer representation)
+G	57	f:%u:nan	ERR	(number has no integer representation)
+G	58	f:%u:9.007199254741e+15	OK	h:39303037313939323534373430393932
+G	59	f:%u:9.2233720368548e+18	ERR	(number has no integer representation)
+G	60	f:%u:-9.2233720368548e+18	OK	h:39323233333732303336383534373735383038
+G	61	f:%u:str	ERR	(number expected, got string)
+G	62	f:%u:bool	ERR	(number expected, got boolean)
+G	63	f:%u:nil	ERR	(number expected, got nil)
+G	64	f:%o:0	OK	h:30
+G	65	f:%o:1	OK	h:31
+G	66	f:%o:-1	OK	h:31373737373737373737373737373737373737373737
+G	67	f:%o:255	OK	h:333737
+G	68	f:%o:-255	OK	h:31373737373737373737373737373737373737343031
+G	69	f:%o:3.0	OK	h:33
+G	70	f:%o:3.14159	ERR	(number has no integer representation)
+G	71	f:%o:-0.0	OK	h:30
+G	72	f:%o:1e+20	ERR	(number has no integer representation)
+G	73	f:%o:1e-20	ERR	(number has no integer representation)
+G	74	f:%o:0.1	ERR	(number has no integer representation)
+G	75	f:%o:0.33333333333333	ERR	(number has no integer representation)
+G	76	f:%o:inf	ERR	(number has no integer representation)
+G	77	f:%o:-inf	ERR	(number has no integer representation)
+G	78	f:%o:nan	ERR	(number has no integer representation)
+G	79	f:%o:9.007199254741e+15	OK	h:343030303030303030303030303030303030
+G	80	f:%o:9.2233720368548e+18	ERR	(number has no integer representation)
+G	81	f:%o:-9.2233720368548e+18	OK	h:31303030303030303030303030303030303030303030
+G	82	f:%o:str	ERR	(number expected, got string)
+G	83	f:%o:bool	ERR	(number expected, got boolean)
+G	84	f:%o:nil	ERR	(number expected, got nil)
+G	85	f:%x:0	OK	h:30
+G	86	f:%x:1	OK	h:31
+G	87	f:%x:-1	OK	h:66666666666666666666666666666666
+G	88	f:%x:255	OK	h:6666
+G	89	f:%x:-255	OK	h:66666666666666666666666666663031
+G	90	f:%x:3.0	OK	h:33
+G	91	f:%x:3.14159	ERR	(number has no integer representation)
+G	92	f:%x:-0.0	OK	h:30
+G	93	f:%x:1e+20	ERR	(number has no integer representation)
+G	94	f:%x:1e-20	ERR	(number has no integer representation)
+G	95	f:%x:0.1	ERR	(number has no integer representation)
+G	96	f:%x:0.33333333333333	ERR	(number has no integer representation)
+G	97	f:%x:inf	ERR	(number has no integer representation)
+G	98	f:%x:-inf	ERR	(number has no integer representation)
+G	99	f:%x:nan	ERR	(number has no integer representation)
+G	100	f:%x:9.007199254741e+15	OK	h:3230303030303030303030303030
+G	101	f:%x:9.2233720368548e+18	ERR	(number has no integer representation)
+G	102	f:%x:-9.2233720368548e+18	OK	h:38303030303030303030303030303030
+G	103	f:%x:str	ERR	(number expected, got string)
+G	104	f:%x:bool	ERR	(number expected, got boolean)
+G	105	f:%x:nil	ERR	(number expected, got nil)
+G	106	f:%X:0	OK	h:30
+G	107	f:%X:1	OK	h:31
+G	108	f:%X:-1	OK	h:46464646464646464646464646464646
+G	109	f:%X:255	OK	h:4646
+G	110	f:%X:-255	OK	h:46464646464646464646464646463031
+G	111	f:%X:3.0	OK	h:33
+G	112	f:%X:3.14159	ERR	(number has no integer representation)
+G	113	f:%X:-0.0	OK	h:30
+G	114	f:%X:1e+20	ERR	(number has no integer representation)
+G	115	f:%X:1e-20	ERR	(number has no integer representation)
+G	116	f:%X:0.1	ERR	(number has no integer representation)
+G	117	f:%X:0.33333333333333	ERR	(number has no integer representation)
+G	118	f:%X:inf	ERR	(number has no integer representation)
+G	119	f:%X:-inf	ERR	(number has no integer representation)
+G	120	f:%X:nan	ERR	(number has no integer representation)
+G	121	f:%X:9.007199254741e+15	OK	h:3230303030303030303030303030
+G	122	f:%X:9.2233720368548e+18	ERR	(number has no integer representation)
+G	123	f:%X:-9.2233720368548e+18	OK	h:38303030303030303030303030303030
+G	124	f:%X:str	ERR	(number expected, got string)
+G	125	f:%X:bool	ERR	(number expected, got boolean)
+G	126	f:%X:nil	ERR	(number expected, got nil)
+G	127	f:%5d:0	OK	h:2020202030
+G	128	f:%5d:1	OK	h:2020202031
+G	129	f:%5d:-1	OK	h:2020202d31
+G	130	f:%5d:255	OK	h:2020323535
+G	131	f:%5d:-255	OK	h:202d323535
+G	132	f:%5d:3.0	OK	h:2020202033
+G	133	f:%5d:3.14159	ERR	(number has no integer representation)
+G	134	f:%5d:-0.0	OK	h:2020202030
+G	135	f:%5d:1e+20	ERR	(number has no integer representation)
+G	136	f:%5d:1e-20	ERR	(number has no integer representation)
+G	137	f:%5d:0.1	ERR	(number has no integer representation)
+G	138	f:%5d:0.33333333333333	ERR	(number has no integer representation)
+G	139	f:%5d:inf	ERR	(number has no integer representation)
+G	140	f:%5d:-inf	ERR	(number has no integer representation)
+G	141	f:%5d:nan	ERR	(number has no integer representation)
+G	142	f:%5d:9.007199254741e+15	OK	h:39303037313939323534373430393932
+G	143	f:%5d:9.2233720368548e+18	ERR	(number has no integer representation)
+G	144	f:%5d:-9.2233720368548e+18	OK	h:2d39323233333732303336383534373735383038
+G	145	f:%5d:str	ERR	(number expected, got string)
+G	146	f:%5d:bool	ERR	(number expected, got boolean)
+G	147	f:%5d:nil	ERR	(number expected, got nil)
+G	148	f:%-5d:0	OK	h:3020202020
+G	149	f:%-5d:1	OK	h:3120202020
+G	150	f:%-5d:-1	OK	h:2d31202020
+G	151	f:%-5d:255	OK	h:3235352020
+G	152	f:%-5d:-255	OK	h:2d32353520
+G	153	f:%-5d:3.0	OK	h:3320202020
+G	154	f:%-5d:3.14159	ERR	(number has no integer representation)
+G	155	f:%-5d:-0.0	OK	h:3020202020
+G	156	f:%-5d:1e+20	ERR	(number has no integer representation)
+G	157	f:%-5d:1e-20	ERR	(number has no integer representation)
+G	158	f:%-5d:0.1	ERR	(number has no integer representation)
+G	159	f:%-5d:0.33333333333333	ERR	(number has no integer representation)
+G	160	f:%-5d:inf	ERR	(number has no integer representation)
+G	161	f:%-5d:-inf	ERR	(number has no integer representation)
+G	162	f:%-5d:nan	ERR	(number has no integer representation)
+G	163	f:%-5d:9.007199254741e+15	OK	h:39303037313939323534373430393932
+G	164	f:%-5d:9.2233720368548e+18	ERR	(number has no integer representation)
+G	165	f:%-5d:-9.2233720368548e+18	OK	h:2d39323233333732303336383534373735383038
+G	166	f:%-5d:str	ERR	(number expected, got string)
+G	167	f:%-5d:bool	ERR	(number expected, got boolean)
+G	168	f:%-5d:nil	ERR	(number expected, got nil)
+G	169	f:%05d:0	OK	h:3030303030
+G	170	f:%05d:1	OK	h:3030303031
+G	171	f:%05d:-1	OK	h:2d30303031
+G	172	f:%05d:255	OK	h:3030323535
+G	173	f:%05d:-255	OK	h:2d30323535
+G	174	f:%05d:3.0	OK	h:3030303033
+G	175	f:%05d:3.14159	ERR	(number has no integer representation)
+G	176	f:%05d:-0.0	OK	h:3030303030
+G	177	f:%05d:1e+20	ERR	(number has no integer representation)
+G	178	f:%05d:1e-20	ERR	(number has no integer representation)
+G	179	f:%05d:0.1	ERR	(number has no integer representation)
+G	180	f:%05d:0.33333333333333	ERR	(number has no integer representation)
+G	181	f:%05d:inf	ERR	(number has no integer representation)
+G	182	f:%05d:-inf	ERR	(number has no integer representation)
+G	183	f:%05d:nan	ERR	(number has no integer representation)
+G	184	f:%05d:9.007199254741e+15	OK	h:39303037313939323534373430393932
+G	185	f:%05d:9.2233720368548e+18	ERR	(number has no integer representation)
+G	186	f:%05d:-9.2233720368548e+18	OK	h:2d39323233333732303336383534373735383038
+G	187	f:%05d:str	ERR	(number expected, got string)
+G	188	f:%05d:bool	ERR	(number expected, got boolean)
+G	189	f:%05d:nil	ERR	(number expected, got nil)
+G	190	f:%+d:0	OK	h:2b30
+G	191	f:%+d:1	OK	h:2b31
+G	192	f:%+d:-1	OK	h:2d31
+G	193	f:%+d:255	OK	h:2b323535
+G	194	f:%+d:-255	OK	h:2d323535
+G	195	f:%+d:3.0	OK	h:2b33
+G	196	f:%+d:3.14159	ERR	(number has no integer representation)
+G	197	f:%+d:-0.0	OK	h:2b30
+G	198	f:%+d:1e+20	ERR	(number has no integer representation)
+G	199	f:%+d:1e-20	ERR	(number has no integer representation)
+G	200	f:%+d:0.1	ERR	(number has no integer representation)
+G	201	f:%+d:0.33333333333333	ERR	(number has no integer representation)
+G	202	f:%+d:inf	ERR	(number has no integer representation)
+G	203	f:%+d:-inf	ERR	(number has no integer representation)
+G	204	f:%+d:nan	ERR	(number has no integer representation)
+G	205	f:%+d:9.007199254741e+15	OK	h:2b39303037313939323534373430393932
+G	206	f:%+d:9.2233720368548e+18	ERR	(number has no integer representation)
+G	207	f:%+d:-9.2233720368548e+18	OK	h:2d39323233333732303336383534373735383038
+G	208	f:%+d:str	ERR	(number expected, got string)
+G	209	f:%+d:bool	ERR	(number expected, got boolean)
+G	210	f:%+d:nil	ERR	(number expected, got nil)
+G	211	f:% d:0	OK	h:2030
+G	212	f:% d:1	OK	h:2031
+G	213	f:% d:-1	OK	h:2d31
+G	214	f:% d:255	OK	h:20323535
+G	215	f:% d:-255	OK	h:2d323535
+G	216	f:% d:3.0	OK	h:2033
+G	217	f:% d:3.14159	ERR	(number has no integer representation)
+G	218	f:% d:-0.0	OK	h:2030
+G	219	f:% d:1e+20	ERR	(number has no integer representation)
+G	220	f:% d:1e-20	ERR	(number has no integer representation)
+G	221	f:% d:0.1	ERR	(number has no integer representation)
+G	222	f:% d:0.33333333333333	ERR	(number has no integer representation)
+G	223	f:% d:inf	ERR	(number has no integer representation)
+G	224	f:% d:-inf	ERR	(number has no integer representation)
+G	225	f:% d:nan	ERR	(number has no integer representation)
+G	226	f:% d:9.007199254741e+15	OK	h:2039303037313939323534373430393932
+G	227	f:% d:9.2233720368548e+18	ERR	(number has no integer representation)
+G	228	f:% d:-9.2233720368548e+18	OK	h:2d39323233333732303336383534373735383038
+G	229	f:% d:str	ERR	(number expected, got string)
+G	230	f:% d:bool	ERR	(number expected, got boolean)
+G	231	f:% d:nil	ERR	(number expected, got nil)
+G	232	f:%.5d:0	OK	h:3030303030
+G	233	f:%.5d:1	OK	h:3030303031
+G	234	f:%.5d:-1	OK	h:2d3030303031
+G	235	f:%.5d:255	OK	h:3030323535
+G	236	f:%.5d:-255	OK	h:2d3030323535
+G	237	f:%.5d:3.0	OK	h:3030303033
+G	238	f:%.5d:3.14159	ERR	(number has no integer representation)
+G	239	f:%.5d:-0.0	OK	h:3030303030
+G	240	f:%.5d:1e+20	ERR	(number has no integer representation)
+G	241	f:%.5d:1e-20	ERR	(number has no integer representation)
+G	242	f:%.5d:0.1	ERR	(number has no integer representation)
+G	243	f:%.5d:0.33333333333333	ERR	(number has no integer representation)
+G	244	f:%.5d:inf	ERR	(number has no integer representation)
+G	245	f:%.5d:-inf	ERR	(number has no integer representation)
+G	246	f:%.5d:nan	ERR	(number has no integer representation)
+G	247	f:%.5d:9.007199254741e+15	OK	h:39303037313939323534373430393932
+G	248	f:%.5d:9.2233720368548e+18	ERR	(number has no integer representation)
+G	249	f:%.5d:-9.2233720368548e+18	OK	h:2d39323233333732303336383534373735383038
+G	250	f:%.5d:str	ERR	(number expected, got string)
+G	251	f:%.5d:bool	ERR	(number expected, got boolean)
+G	252	f:%.5d:nil	ERR	(number expected, got nil)
+G	253	f:%c:0	OK	h:00
+G	254	f:%c:1	OK	h:01
+G	255	f:%c:-1	OK	h:ff
+G	256	f:%c:255	OK	h:ff
+G	257	f:%c:-255	OK	h:01
+G	258	f:%c:3.0	OK	h:03
+G	259	f:%c:3.14159	ERR	(number has no integer representation)
+G	260	f:%c:-0.0	OK	h:00
+G	261	f:%c:1e+20	ERR	(number has no integer representation)
+G	262	f:%c:1e-20	ERR	(number has no integer representation)
+G	263	f:%c:0.1	ERR	(number has no integer representation)
+G	264	f:%c:0.33333333333333	ERR	(number has no integer representation)
+G	265	f:%c:inf	ERR	(number has no integer representation)
+G	266	f:%c:-inf	ERR	(number has no integer representation)
+G	267	f:%c:nan	ERR	(number has no integer representation)
+G	268	f:%c:9.007199254741e+15	OK	h:00
+G	269	f:%c:9.2233720368548e+18	ERR	(number has no integer representation)
+G	270	f:%c:-9.2233720368548e+18	OK	h:00
+G	271	f:%c:str	ERR	(number expected, got string)
+G	272	f:%c:bool	ERR	(number expected, got boolean)
+G	273	f:%c:nil	ERR	(number expected, got nil)
+G	274	f:%s:0	OK	h:30
+G	275	f:%s:1	OK	h:31
+G	276	f:%s:-1	OK	h:2d31
+G	277	f:%s:255	OK	h:323535
+G	278	f:%s:-255	OK	h:2d323535
+G	279	f:%s:3.0	OK	h:332e30
+G	280	f:%s:3.14159	OK	h:332e3134313539
+G	281	f:%s:-0.0	OK	h:2d302e30
+G	282	f:%s:1e+20	OK	h:31652b3230
+G	283	f:%s:1e-20	OK	h:31652d3230
+G	284	f:%s:0.1	OK	h:302e31
+G	285	f:%s:0.33333333333333	OK	h:302e3333333333333333333333333333
+G	286	f:%s:inf	OK	h:696e66
+G	287	f:%s:-inf	OK	h:2d696e66
+G	288	f:%s:nan	OK	h:6e616e
+G	289	f:%s:9.007199254741e+15	OK	h:392e303037313939323534373431652b3135
+G	290	f:%s:9.2233720368548e+18	OK	h:392e32323333373230333638353438652b3138
+G	291	f:%s:-9.2233720368548e+18	OK	h:2d392e32323333373230333638353438652b3138
+G	292	f:%s:str	OK	h:616263
+G	293	f:%s:bool	OK	h:74727565
+G	294	f:%s:nil	OK	h:6e696c
+G	295	f:%10s:0	OK	h:20202020202020202030
+G	296	f:%10s:1	OK	h:20202020202020202031
+G	297	f:%10s:-1	OK	h:20202020202020202d31
+G	298	f:%10s:255	OK	h:20202020202020323535
+G	299	f:%10s:-255	OK	h:2020202020202d323535
+G	300	f:%10s:3.0	OK	h:20202020202020332e30
+G	301	f:%10s:3.14159	OK	h:202020332e3134313539
+G	302	f:%10s:-0.0	OK	h:2020202020202d302e30
+G	303	f:%10s:1e+20	OK	h:202020202031652b3230
+G	304	f:%10s:1e-20	OK	h:202020202031652d3230
+G	305	f:%10s:0.1	OK	h:20202020202020302e31
+G	306	f:%10s:0.33333333333333	OK	h:302e3333333333333333333333333333
+G	307	f:%10s:inf	OK	h:20202020202020696e66
+G	308	f:%10s:-inf	OK	h:2020202020202d696e66
+G	309	f:%10s:nan	OK	h:202020202020206e616e
+G	310	f:%10s:9.007199254741e+15	OK	h:392e303037313939323534373431652b3135
+G	311	f:%10s:9.2233720368548e+18	OK	h:392e32323333373230333638353438652b3138
+G	312	f:%10s:-9.2233720368548e+18	OK	h:2d392e32323333373230333638353438652b3138
+G	313	f:%10s:str	OK	h:20202020202020616263
+G	314	f:%10s:bool	OK	h:20202020202074727565
+G	315	f:%10s:nil	OK	h:202020202020206e696c
+G	316	f:%-10s:0	OK	h:30202020202020202020
+G	317	f:%-10s:1	OK	h:31202020202020202020
+G	318	f:%-10s:-1	OK	h:2d312020202020202020
+G	319	f:%-10s:255	OK	h:32353520202020202020
+G	320	f:%-10s:-255	OK	h:2d323535202020202020
+G	321	f:%-10s:3.0	OK	h:332e3020202020202020
+G	322	f:%-10s:3.14159	OK	h:332e3134313539202020
+G	323	f:%-10s:-0.0	OK	h:2d302e30202020202020
+G	324	f:%-10s:1e+20	OK	h:31652b32302020202020
+G	325	f:%-10s:1e-20	OK	h:31652d32302020202020
+G	326	f:%-10s:0.1	OK	h:302e3120202020202020
+G	327	f:%-10s:0.33333333333333	OK	h:302e3333333333333333333333333333
+G	328	f:%-10s:inf	OK	h:696e6620202020202020
+G	329	f:%-10s:-inf	OK	h:2d696e66202020202020
+G	330	f:%-10s:nan	OK	h:6e616e20202020202020
+G	331	f:%-10s:9.007199254741e+15	OK	h:392e303037313939323534373431652b3135
+G	332	f:%-10s:9.2233720368548e+18	OK	h:392e32323333373230333638353438652b3138
+G	333	f:%-10s:-9.2233720368548e+18	OK	h:2d392e32323333373230333638353438652b3138
+G	334	f:%-10s:str	OK	h:61626320202020202020
+G	335	f:%-10s:bool	OK	h:74727565202020202020
+G	336	f:%-10s:nil	OK	h:6e696c20202020202020
+G	337	f:%.3s:0	OK	h:30
+G	338	f:%.3s:1	OK	h:31
+G	339	f:%.3s:-1	OK	h:2d31
+G	340	f:%.3s:255	OK	h:323535
+G	341	f:%.3s:-255	OK	h:2d3235
+G	342	f:%.3s:3.0	OK	h:332e30
+G	343	f:%.3s:3.14159	OK	h:332e31
+G	344	f:%.3s:-0.0	OK	h:2d302e
+G	345	f:%.3s:1e+20	OK	h:31652b
+G	346	f:%.3s:1e-20	OK	h:31652d
+G	347	f:%.3s:0.1	OK	h:302e31
+G	348	f:%.3s:0.33333333333333	OK	h:302e33
+G	349	f:%.3s:inf	OK	h:696e66
+G	350	f:%.3s:-inf	OK	h:2d696e
+G	351	f:%.3s:nan	OK	h:6e616e
+G	352	f:%.3s:9.007199254741e+15	OK	h:392e30
+G	353	f:%.3s:9.2233720368548e+18	OK	h:392e32
+G	354	f:%.3s:-9.2233720368548e+18	OK	h:2d392e
+G	355	f:%.3s:str	OK	h:616263
+G	356	f:%.3s:bool	OK	h:747275
+G	357	f:%.3s:nil	OK	h:6e696c
+G	358	f:%q:0	OK	h:30
+G	359	f:%q:1	OK	h:31
+G	360	f:%q:-1	OK	h:2d31
+G	361	f:%q:255	OK	h:323535
+G	362	f:%q:-255	OK	h:2d323535
+G	363	f:%q:3.0	OK	h:3078312e38702b31
+G	364	f:%q:3.14159	OK	h:3078312e39323166396630316238363665702b31
+G	365	f:%q:-0.0	OK	h:2d307830702b30
+G	366	f:%q:1e+20	OK	h:3078312e356166316437386235386334702b3636
+G	367	f:%q:1e-20	OK	h:3078312e37396361313063393234323233702d3637
+G	368	f:%q:0.1	OK	h:3078312e39393939393939393939393961702d34
+G	369	f:%q:0.33333333333333	OK	h:3078312e35353535353535353535353535702d32
+G	370	f:%q:inf	OK	h:316539393939
+G	371	f:%q:-inf	OK	h:2d316539393939
+G	372	f:%q:nan	OK	h:28302f3029
+G	373	f:%q:9.007199254741e+15	OK	h:307831702b3533
+G	374	f:%q:9.2233720368548e+18	OK	h:307831702b3633
+G	375	f:%q:-9.2233720368548e+18	OK	h:2d307831702b3633
+G	376	f:%q:str	OK	h:2261626322
+G	377	f:%q:bool	OK	h:74727565
+G	378	f:%q:nil	OK	h:6e696c
+G	379	f:%f:0	OK	h:302e303030303030
+G	380	f:%f:1	OK	h:312e303030303030
+G	381	f:%f:-1	OK	h:2d312e303030303030
+G	382	f:%f:255	OK	h:3235352e303030303030
+G	383	f:%f:-255	OK	h:2d3235352e303030303030
+G	384	f:%f:3.0	OK	h:332e303030303030
+G	385	f:%f:3.14159	OK	h:332e313431353930
+G	386	f:%f:-0.0	OK	h:2d302e303030303030
+G	387	f:%f:1e+20	OK	h:3130303030303030303030303030303030303030302e303030303030
+G	388	f:%f:1e-20	OK	h:302e303030303030
+G	389	f:%f:0.1	OK	h:302e313030303030
+G	390	f:%f:0.33333333333333	OK	h:302e333333333333
+G	391	f:%f:inf	OK	h:696e66
+G	392	f:%f:-inf	OK	h:2d696e66
+G	393	f:%f:nan	OK	h:6e616e
+G	394	f:%f:9.007199254741e+15	OK	h:393030373139393235343734303939322e303030303030
+G	395	f:%f:9.2233720368548e+18	OK	h:393232333337323033363835343737353830382e303030303030
+G	396	f:%f:-9.2233720368548e+18	OK	h:2d393232333337323033363835343737353830382e303030303030
+G	397	f:%f:str	ERR	(number expected, got string)
+G	398	f:%f:bool	ERR	(number expected, got boolean)
+G	399	f:%f:nil	ERR	(number expected, got nil)
+G	400	f:%.3f:0	OK	h:302e303030
+G	401	f:%.3f:1	OK	h:312e303030
+G	402	f:%.3f:-1	OK	h:2d312e303030
+G	403	f:%.3f:255	OK	h:3235352e303030
+G	404	f:%.3f:-255	OK	h:2d3235352e303030
+G	405	f:%.3f:3.0	OK	h:332e303030
+G	406	f:%.3f:3.14159	OK	h:332e313432
+G	407	f:%.3f:-0.0	OK	h:2d302e303030
+G	408	f:%.3f:1e+20	OK	h:3130303030303030303030303030303030303030302e303030
+G	409	f:%.3f:1e-20	OK	h:302e303030
+G	410	f:%.3f:0.1	OK	h:302e313030
+G	411	f:%.3f:0.33333333333333	OK	h:302e333333
+G	412	f:%.3f:inf	OK	h:696e66
+G	413	f:%.3f:-inf	OK	h:2d696e66
+G	414	f:%.3f:nan	OK	h:6e616e
+G	415	f:%.3f:9.007199254741e+15	OK	h:393030373139393235343734303939322e303030
+G	416	f:%.3f:9.2233720368548e+18	OK	h:393232333337323033363835343737353830382e303030
+G	417	f:%.3f:-9.2233720368548e+18	OK	h:2d393232333337323033363835343737353830382e303030
+G	418	f:%.3f:str	ERR	(number expected, got string)
+G	419	f:%.3f:bool	ERR	(number expected, got boolean)
+G	420	f:%.3f:nil	ERR	(number expected, got nil)
+G	421	f:%10.3f:0	OK	h:2020202020302e303030
+G	422	f:%10.3f:1	OK	h:2020202020312e303030
+G	423	f:%10.3f:-1	OK	h:202020202d312e303030
+G	424	f:%10.3f:255	OK	h:2020203235352e303030
+G	425	f:%10.3f:-255	OK	h:20202d3235352e303030
+G	426	f:%10.3f:3.0	OK	h:2020202020332e303030
+G	427	f:%10.3f:3.14159	OK	h:2020202020332e313432
+G	428	f:%10.3f:-0.0	OK	h:202020202d302e303030
+G	429	f:%10.3f:1e+20	OK	h:3130303030303030303030303030303030303030302e303030
+G	430	f:%10.3f:1e-20	OK	h:2020202020302e303030
+G	431	f:%10.3f:0.1	OK	h:2020202020302e313030
+G	432	f:%10.3f:0.33333333333333	OK	h:2020202020302e333333
+G	433	f:%10.3f:inf	OK	h:20202020202020696e66
+G	434	f:%10.3f:-inf	OK	h:2020202020202d696e66
+G	435	f:%10.3f:nan	OK	h:202020202020206e616e
+G	436	f:%10.3f:9.007199254741e+15	OK	h:393030373139393235343734303939322e303030
+G	437	f:%10.3f:9.2233720368548e+18	OK	h:393232333337323033363835343737353830382e303030
+G	438	f:%10.3f:-9.2233720368548e+18	OK	h:2d393232333337323033363835343737353830382e303030
+G	439	f:%10.3f:str	ERR	(number expected, got string)
+G	440	f:%10.3f:bool	ERR	(number expected, got boolean)
+G	441	f:%10.3f:nil	ERR	(number expected, got nil)
+G	442	f:%e:0	OK	h:302e303030303030652b3030
+G	443	f:%e:1	OK	h:312e303030303030652b3030
+G	444	f:%e:-1	OK	h:2d312e303030303030652b3030
+G	445	f:%e:255	OK	h:322e353530303030652b3032
+G	446	f:%e:-255	OK	h:2d322e353530303030652b3032
+G	447	f:%e:3.0	OK	h:332e303030303030652b3030
+G	448	f:%e:3.14159	OK	h:332e313431353930652b3030
+G	449	f:%e:-0.0	OK	h:2d302e303030303030652b3030
+G	450	f:%e:1e+20	OK	h:312e303030303030652b3230
+G	451	f:%e:1e-20	OK	h:312e303030303030652d3230
+G	452	f:%e:0.1	OK	h:312e303030303030652d3031
+G	453	f:%e:0.33333333333333	OK	h:332e333333333333652d3031
+G	454	f:%e:inf	OK	h:696e66
+G	455	f:%e:-inf	OK	h:2d696e66
+G	456	f:%e:nan	OK	h:6e616e
+G	457	f:%e:9.007199254741e+15	OK	h:392e303037313939652b3135
+G	458	f:%e:9.2233720368548e+18	OK	h:392e323233333732652b3138
+G	459	f:%e:-9.2233720368548e+18	OK	h:2d392e323233333732652b3138
+G	460	f:%e:str	ERR	(number expected, got string)
+G	461	f:%e:bool	ERR	(number expected, got boolean)
+G	462	f:%e:nil	ERR	(number expected, got nil)
+G	463	f:%E:0	OK	h:302e303030303030452b3030
+G	464	f:%E:1	OK	h:312e303030303030452b3030
+G	465	f:%E:-1	OK	h:2d312e303030303030452b3030
+G	466	f:%E:255	OK	h:322e353530303030452b3032
+G	467	f:%E:-255	OK	h:2d322e353530303030452b3032
+G	468	f:%E:3.0	OK	h:332e303030303030452b3030
+G	469	f:%E:3.14159	OK	h:332e313431353930452b3030
+G	470	f:%E:-0.0	OK	h:2d302e303030303030452b3030
+G	471	f:%E:1e+20	OK	h:312e303030303030452b3230
+G	472	f:%E:1e-20	OK	h:312e303030303030452d3230
+G	473	f:%E:0.1	OK	h:312e303030303030452d3031
+G	474	f:%E:0.33333333333333	OK	h:332e333333333333452d3031
+G	475	f:%E:inf	OK	h:494e46
+G	476	f:%E:-inf	OK	h:2d494e46
+G	477	f:%E:nan	OK	h:4e414e
+G	478	f:%E:9.007199254741e+15	OK	h:392e303037313939452b3135
+G	479	f:%E:9.2233720368548e+18	OK	h:392e323233333732452b3138
+G	480	f:%E:-9.2233720368548e+18	OK	h:2d392e323233333732452b3138
+G	481	f:%E:str	ERR	(number expected, got string)
+G	482	f:%E:bool	ERR	(number expected, got boolean)
+G	483	f:%E:nil	ERR	(number expected, got nil)
+G	484	f:%g:0	OK	h:30
+G	485	f:%g:1	OK	h:31
+G	486	f:%g:-1	OK	h:2d31
+G	487	f:%g:255	OK	h:323535
+G	488	f:%g:-255	OK	h:2d323535
+G	489	f:%g:3.0	OK	h:33
+G	490	f:%g:3.14159	OK	h:332e3134313539
+G	491	f:%g:-0.0	OK	h:2d30
+G	492	f:%g:1e+20	OK	h:31652b3230
+G	493	f:%g:1e-20	OK	h:31652d3230
+G	494	f:%g:0.1	OK	h:302e31
+G	495	f:%g:0.33333333333333	OK	h:302e333333333333
+G	496	f:%g:inf	OK	h:696e66
+G	497	f:%g:-inf	OK	h:2d696e66
+G	498	f:%g:nan	OK	h:6e616e
+G	499	f:%g:9.007199254741e+15	OK	h:392e30303732652b3135
+G	500	f:%g:9.2233720368548e+18	OK	h:392e3232333337652b3138
+G	501	f:%g:-9.2233720368548e+18	OK	h:2d392e3232333337652b3138
+G	502	f:%g:str	ERR	(number expected, got string)
+G	503	f:%g:bool	ERR	(number expected, got boolean)
+G	504	f:%g:nil	ERR	(number expected, got nil)
+G	505	f:%G:0	OK	h:30
+G	506	f:%G:1	OK	h:31
+G	507	f:%G:-1	OK	h:2d31
+G	508	f:%G:255	OK	h:323535
+G	509	f:%G:-255	OK	h:2d323535
+G	510	f:%G:3.0	OK	h:33
+G	511	f:%G:3.14159	OK	h:332e3134313539
+G	512	f:%G:-0.0	OK	h:2d30
+G	513	f:%G:1e+20	OK	h:31452b3230
+G	514	f:%G:1e-20	OK	h:31452d3230
+G	515	f:%G:0.1	OK	h:302e31
+G	516	f:%G:0.33333333333333	OK	h:302e333333333333
+G	517	f:%G:inf	OK	h:494e46
+G	518	f:%G:-inf	OK	h:2d494e46
+G	519	f:%G:nan	OK	h:4e414e
+G	520	f:%G:9.007199254741e+15	OK	h:392e30303732452b3135
+G	521	f:%G:9.2233720368548e+18	OK	h:392e3232333337452b3138
+G	522	f:%G:-9.2233720368548e+18	OK	h:2d392e3232333337452b3138
+G	523	f:%G:str	ERR	(number expected, got string)
+G	524	f:%G:bool	ERR	(number expected, got boolean)
+G	525	f:%G:nil	ERR	(number expected, got nil)
+G	526	f:%a:0	OK	h:307830702b30
+G	527	f:%a:1	OK	h:307831702b30
+G	528	f:%a:-1	OK	h:2d307831702b30
+G	529	f:%a:255	OK	h:3078312e6665702b37
+G	530	f:%a:-255	OK	h:2d3078312e6665702b37
+G	531	f:%a:3.0	OK	h:3078312e38702b31
+G	532	f:%a:3.14159	OK	h:3078312e39323166396630316238363665702b31
+G	533	f:%a:-0.0	OK	h:2d307830702b30
+G	534	f:%a:1e+20	OK	h:3078312e356166316437386235386334702b3636
+G	535	f:%a:1e-20	OK	h:3078312e37396361313063393234323233702d3637
+G	536	f:%a:0.1	OK	h:3078312e39393939393939393939393961702d34
+G	537	f:%a:0.33333333333333	OK	h:3078312e35353535353535353535353535702d32
+G	538	f:%a:inf	OK	h:696e66
+G	539	f:%a:-inf	OK	h:2d696e66
+G	540	f:%a:nan	OK	h:6e616e
+G	541	f:%a:9.007199254741e+15	OK	h:307831702b3533
+G	542	f:%a:9.2233720368548e+18	OK	h:307831702b3633
+G	543	f:%a:-9.2233720368548e+18	OK	h:2d307831702b3633
+G	544	f:%a:str	ERR	(number expected, got string)
+G	545	f:%a:bool	ERR	(number expected, got boolean)
+G	546	f:%a:nil	ERR	(number expected, got nil)
+G	547	f:%A:0	OK	h:305830502b30
+G	548	f:%A:1	OK	h:305831502b30
+G	549	f:%A:-1	OK	h:2d305831502b30
+G	550	f:%A:255	OK	h:3058312e4645502b37
+G	551	f:%A:-255	OK	h:2d3058312e4645502b37
+G	552	f:%A:3.0	OK	h:3058312e38502b31
+G	553	f:%A:3.14159	OK	h:3058312e39323146394630314238363645502b31
+G	554	f:%A:-0.0	OK	h:2d305830502b30
+G	555	f:%A:1e+20	OK	h:3058312e354146314437384235384334502b3636
+G	556	f:%A:1e-20	OK	h:3058312e37394341313043393234323233502d3637
+G	557	f:%A:0.1	OK	h:3058312e39393939393939393939393941502d34
+G	558	f:%A:0.33333333333333	OK	h:3058312e35353535353535353535353535502d32
+G	559	f:%A:inf	OK	h:494e46
+G	560	f:%A:-inf	OK	h:2d494e46
+G	561	f:%A:nan	OK	h:4e414e
+G	562	f:%A:9.007199254741e+15	OK	h:305831502b3533
+G	563	f:%A:9.2233720368548e+18	OK	h:305831502b3633
+G	564	f:%A:-9.2233720368548e+18	OK	h:2d305831502b3633
+G	565	f:%A:str	ERR	(number expected, got string)
+G	566	f:%A:bool	ERR	(number expected, got boolean)
+G	567	f:%A:nil	ERR	(number expected, got nil)
+G	568	f:%x:0	OK	h:30
+G	569	f:%x:1	OK	h:31
+G	570	f:%x:-1	OK	h:66666666666666666666666666666666
+G	571	f:%x:255	OK	h:6666
+G	572	f:%x:-255	OK	h:66666666666666666666666666663031
+G	573	f:%x:3.0	OK	h:33
+G	574	f:%x:3.14159	ERR	(number has no integer representation)
+G	575	f:%x:-0.0	OK	h:30
+G	576	f:%x:1e+20	ERR	(number has no integer representation)
+G	577	f:%x:1e-20	ERR	(number has no integer representation)
+G	578	f:%x:0.1	ERR	(number has no integer representation)
+G	579	f:%x:0.33333333333333	ERR	(number has no integer representation)
+G	580	f:%x:inf	ERR	(number has no integer representation)
+G	581	f:%x:-inf	ERR	(number has no integer representation)
+G	582	f:%x:nan	ERR	(number has no integer representation)
+G	583	f:%x:9.007199254741e+15	OK	h:3230303030303030303030303030
+G	584	f:%x:9.2233720368548e+18	ERR	(number has no integer representation)
+G	585	f:%x:-9.2233720368548e+18	OK	h:38303030303030303030303030303030
+G	586	f:%x:str	ERR	(number expected, got string)
+G	587	f:%x:bool	ERR	(number expected, got boolean)
+G	588	f:%x:nil	ERR	(number expected, got nil)
+G	589	f:%#x:0	OK	h:30
+G	590	f:%#x:1	OK	h:307831
+G	591	f:%#x:-1	OK	h:307866666666666666666666666666666666
+G	592	f:%#x:255	OK	h:30786666
+G	593	f:%#x:-255	OK	h:307866666666666666666666666666663031
+G	594	f:%#x:3.0	OK	h:307833
+G	595	f:%#x:3.14159	ERR	(number has no integer representation)
+G	596	f:%#x:-0.0	OK	h:30
+G	597	f:%#x:1e+20	ERR	(number has no integer representation)
+G	598	f:%#x:1e-20	ERR	(number has no integer representation)
+G	599	f:%#x:0.1	ERR	(number has no integer representation)
+G	600	f:%#x:0.33333333333333	ERR	(number has no integer representation)
+G	601	f:%#x:inf	ERR	(number has no integer representation)
+G	602	f:%#x:-inf	ERR	(number has no integer representation)
+G	603	f:%#x:nan	ERR	(number has no integer representation)
+G	604	f:%#x:9.007199254741e+15	OK	h:30783230303030303030303030303030
+G	605	f:%#x:9.2233720368548e+18	ERR	(number has no integer representation)
+G	606	f:%#x:-9.2233720368548e+18	OK	h:307838303030303030303030303030303030
+G	607	f:%#x:str	ERR	(number expected, got string)
+G	608	f:%#x:bool	ERR	(number expected, got boolean)
+G	609	f:%#x:nil	ERR	(number expected, got nil)
+G	610	f:%#o:0	OK	h:30
+G	611	f:%#o:1	OK	h:3031
+G	612	f:%#o:-1	OK	h:3031373737373737373737373737373737373737373737
+G	613	f:%#o:255	OK	h:30333737
+G	614	f:%#o:-255	OK	h:3031373737373737373737373737373737373737343031
+G	615	f:%#o:3.0	OK	h:3033
+G	616	f:%#o:3.14159	ERR	(number has no integer representation)
+G	617	f:%#o:-0.0	OK	h:30
+G	618	f:%#o:1e+20	ERR	(number has no integer representation)
+G	619	f:%#o:1e-20	ERR	(number has no integer representation)
+G	620	f:%#o:0.1	ERR	(number has no integer representation)
+G	621	f:%#o:0.33333333333333	ERR	(number has no integer representation)
+G	622	f:%#o:inf	ERR	(number has no integer representation)
+G	623	f:%#o:-inf	ERR	(number has no integer representation)
+G	624	f:%#o:nan	ERR	(number has no integer representation)
+G	625	f:%#o:9.007199254741e+15	OK	h:30343030303030303030303030303030303030
+G	626	f:%#o:9.2233720368548e+18	ERR	(number has no integer representation)
+G	627	f:%#o:-9.2233720368548e+18	OK	h:3031303030303030303030303030303030303030303030
+G	628	f:%#o:str	ERR	(number expected, got string)
+G	629	f:%#o:bool	ERR	(number expected, got boolean)
+G	630	f:%#o:nil	ERR	(number expected, got nil)
+G	631	q:	OK	h:2222
+G	632	q:616263	OK	h:2261626322
+G	633	q:610a62	OK	h:22615c0a6222
+G	634	q:610062	OK	h:22615c306222
+G	635	q:612262	OK	h:22615c226222
+G	636	q:615c62	OK	h:22615c5c6222
+G	637	q:68c3a96c6c6f	OK	h:2268c3a96c6c6f22
+G	638	q:7461620968657265	OK	h:227461625c396865726522
+G	639	q:010203	OK	h:225c315c325c3322
+G	640	q:610d62	OK	h:22615c31336222
+G	641	q:num	OK	h:3078312e38702b30
+G	642	q:int	OK	h:3432
+G	643	q:nil	OK	h:6e696c
+G	644	q:true	OK	h:74727565
+G	645	q:inf	OK	h:316539393939
+G	646	q:nan	OK	h:28302f3029
+G	647	pct	OK	h:31303025
+G	648	multi	OK	h:783d372028312e323329
+G	649	err:missing	ERR	(no value)
+G	650	err:bad	ERR	invalid conversion '%y' to 'format'
+G	651	err:nonint	ERR	(number has no integer representation)
+G	652	err:nonint2	ERR	(number expected, got string)
+G	653	err:long	ERR	specifier '%q' cannot have modifiers

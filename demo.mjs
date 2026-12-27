@@ -282,3 +282,16 @@ s16.run();
 console.log(`gsub %1        : ${s16.results[0]} (${s16.results[1]})`);
 console.log(`gsub swap      : ${s16.results[2]} (${s16.results[3]})`);
 console.log(`gmatch pairs   : ${s16.results[4]}`);
+
+rule('slice #17 — string.format edges match PUC Lua 5.4.4');
+const s17 = createVM(`
+  local q = string.format("%q", "a\\nb")
+  local a = string.format("%a", 1.5)
+  local g = string.format("%g", 1/3)
+  local ok, err = pcall(string.format, "%y", 1)
+  return q, a, g, ok, err
+`);
+s17.run();
+console.log(`%q "a\\nb"     : ${JSON.stringify(s17.results[0])}`);
+console.log(`%a 1.5         : ${s17.results[1]}`);
+console.log(`%g 1/3         : ${s17.results[2]}, bad spec err=${s17.results[3]} (${s17.results[4]})`);
