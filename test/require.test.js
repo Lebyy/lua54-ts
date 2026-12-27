@@ -62,11 +62,13 @@ for (const c of cases) {
     let err;
     let got;
     try { vm.run(); } catch (e) { ok = false; err = e.message; }
-    // PUC's cyclic-require error is a C stack overflow; this VM has no cycle
-    // guard, so both raise but the message differs (documented gap).
+    // PUC's cyclic require ends in "C stack overflow":
+    //   error loading module 'cyc1' from file '...':\n\tC stack overflow
     if (c.tag === 'req:cyclic') {
-      assert.equal(ok, false, 'expected an error for a cyclic require');
-      assert.ok(/stack|overflow|recursion|too many/i.test(err), `unexpected error: ${err}`);
+      assert.equal(ok, true, `outer chunk errored: ${err}`);
+      const r = String(vm.results[0]);
+      assert.ok(r.startsWith('false|'), `expected pcall(require) to fail, got: ${r}`);
+      assert.ok(/C stack overflow/.test(r), `unexpected error: ${r}`);
       return;
     }
     // Missing-module message: PUC lists every searched file including system

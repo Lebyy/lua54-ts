@@ -704,11 +704,13 @@ export function installStringLibrary(vm) {
   loadedTbl.entries.set('package', packageTbl);
   vm.globals.entries.set('package', packageTbl);
 
+  const loadingModules = new Set();
   vm.globals.entries.set('require', new LuaNative('require', (self, args) => {
     const name = args[0] === undefined || args[0] === null ? null : String(args[0]);
     if (name === null) throw argError(1, 'require', 'string expected, got nil');
     const cached = loadedTbl.entries.get(name);
     if (cached !== undefined) return cached;
+    if (loadingModules.has(name)) throw new LuaRuntimeError("C stack overflow");
     const tried = [];
     // preload
     const pre = preloadTbl.entries.get(name);
@@ -728,8 +730,14 @@ export function installStringLibrary(vm) {
       try { src = fs.readFileSync(file, 'utf8'); } catch (e) { tried.push(`no file '${file}'`); continue; }
       const [fn, err] = self.loadChunk(src, `@${file}`, null, null);
       if (err !== null) throw new LuaRuntimeError(`error loading module '${name}' from file '${file}':\n\t${err}`);
+      loadingModules.add(name);
       let out;
-      try { out = fn.fn(self, [name, file]); } catch (e) { throw e; }
+      try { out = fn.fn(self, [name, file]); }
+      catch (e) {
+        loadingModules.delete(name);
+        throw e;
+      }
+      loadingModules.delete(name);
       const v = out instanceof Multi ? (out.values[0] === undefined || out.values[0] === null ? true : out.values[0]) : (out === undefined || out === null ? true : out);
       loadedTbl.entries.set(name, v);
       return v;
