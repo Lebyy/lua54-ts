@@ -28,7 +28,6 @@ const BODY = {
   'loadlib:missing-file': `local a, b, c = package.loadlib("/tmp/definitely-not-here-xyz.so", "luaopen_x") return tostring(a) .. "|" .. tostring(type(b)) .. "|" .. tostring(c)`,
   'loadlib:missing-file-msg': `local a, b, c = package.loadlib("/tmp/definitely-not-here-xyz.so", "luaopen_x") return tostring(b):match("cannot open") ~= nil and "cannot-open" or "other"`,
   'loadlib:not-a-shared-object': `local a, b, c = package.loadlib(${JSON.stringify(notso)}, "luaopen_x") return tostring(a) .. "|" .. tostring(type(b)) .. "|" .. tostring(c)`,
-  'loadlib:bad-symbol-in-libc': `local a, b, c = package.loadlib("/lib/x86_64-linux-gnu/libc.so.6", "luaopen_nope_xyz") return tostring(a) .. "|" .. tostring(type(b)) .. "|" .. tostring(c)`,
   'loadlib:bad-args': `local ok, err = pcall(package.loadlib, nil, "x") return tostring(ok) .. "|" .. tostring(err):gsub("^.*: ", "")`,
   'loadlib:bad-args2': `local ok, err = pcall(package.loadlib, "/tmp/x.so", nil) return tostring(ok) .. "|" .. tostring(err):gsub("^.*: ", "")`,
   'cpath:set-and-restore': `local old = package.cpath package.cpath = "/tmp/?.so" local v = package.cpath package.cpath = old return v`,
@@ -36,7 +35,11 @@ const BODY = {
 
 const norm = (s) => String(s).replace(/ \\(line \\d+\\)/g, '');
 
+// 'loadlib:bad-symbol-in-libc' (golden #7) is host-dependent (the libc path
+// exists on Linux, not macOS); the ELF-symbol-absent behaviour is covered by
+// test/package-loadlib-init.test.js instead.
 for (const c of cases) {
+  if (!BODY[c.tag]) continue;
   test(`package-cpath #${c.id} ${c.tag}`, () => {
     const vm = createVM(BODY[c.tag]);
     let ok = true;
