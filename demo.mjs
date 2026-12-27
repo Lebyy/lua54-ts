@@ -529,3 +529,18 @@ const s32b = createVM(`
 `, { maxHistory: 1000 });
 s32b.run();
 console.log(`closes counted  : ${s32b.results[0]} (frame tbc list survives rewind)`);
+
+rule('slice #33 — debug.getlocal/setlocal edges (PUC Lua 5.4.4)');
+const s33 = createVM(`
+  local function f(x, y, ...)
+    local n, v = debug.getlocal(1, -1)
+    debug.setlocal(1, -1, "NEW")
+    return tostring(n) .. "=" .. tostring(v), tostring(select(2, ...))
+  end
+  local a, b = f("p", "q")
+  local ok, err = pcall(function() return debug.getlocal(99, 1) end)
+  return a, b, tostring(ok), err
+`);
+s33.run();
+console.log(`vararg get/set  : ${s33.results[0]} -> ${s33.results[1]}`);
+console.log(`bad level       : ok=${s33.results[2]} (${s33.results[3]})`);

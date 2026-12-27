@@ -1,0 +1,18 @@
+D	1	main:get1	OK	s:a=A
+D	2	main:get2	OK	s:b=B
+D	3	main:set1	OK	s:Z
+D	4	nested:level2	OK	s:outer=O
+D	5	nested:set-level2	OK	s:CHANGED
+D	6	vararg:neg1	OK	s:(vararg)=p
+D	7	vararg:neg2	OK	s:(vararg)=q
+D	8	vararg:named-params	OK	s:x=X;y=Y
+D	9	oor:index	OK	s:nil
+D	10	oor:level	ERR	bad argument #1 to 'getlocal' (level out of range)
+D	11	oor:level-neg	ERR	bad argument #1 to 'getlocal' (level out of range)
+D	12	const:setlocal	OK	s:true|nil|42
+D	13	tbc:setlocal	OK	s:true|true
+D	14	coro:closed-getlocal	OK	s:false|bad argument #3 to 'getlocal' (number expected, got no value)
+D	15	coro:suspended-level	ERR	bad argument #3 to 'getlocal' (number expected, got no value)
+D	16	fn:params	OK	s:x=nil;y=nil
+D	17	set:returns-name	OK	s:a:B
+D	18	set:vararg	OK	s:(vararg)|NEW|q

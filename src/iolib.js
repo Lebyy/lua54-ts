@@ -4,7 +4,7 @@
 // temp file and delete it). debug.traceback/getinfo read the VM's frame list.
 
 import fs from 'node:fs';
-import { LuaTable, LuaNative, LuaRuntimeError, multi, luaType } from './values.js';
+import { LuaTable, LuaNative, LuaThread, LuaRuntimeError, multi, luaType } from './values.js';
 
 function argError(n, name, message) {
   return new LuaRuntimeError(`bad argument #${n} to '${name}' (${message})`);
@@ -335,7 +335,14 @@ export function installDebugLibrary(vm) {
 
   def('getlocal', (self, args) => {
     const target = args[0];
-    const index = args[1];
+    let index = args[1];
+    if (target instanceof LuaThread) {
+      if (args[2] === undefined) throw argError(3, 'getlocal', 'number expected, got no value');
+      const lvl = Number(args[1]);
+      index = args[2];
+      if (!target.frames || target.frames.length < lvl || lvl < 1) throw argError(3, 'getlocal', 'level out of range');
+      return getLocalAt(target.frames[target.frames.length - lvl], index, 'getlocal');
+    }
     if (typeof target === 'bigint' || typeof target === 'number') {
       const lvl = Number(target);
       if (lvl === 0) {
@@ -419,7 +426,14 @@ export function installDebugLibrary(vm) {
     if (lvl === 0) return null;
     const frame = frameAtLevel(args[0], 'setlocal');
     const n = index;
-    if (n <= 0) return null;
+    if (n < 0) {
+      const va = frame.varargs || (frame.varargs = []);
+      const vi = -n - 1;
+      while (va.length <= vi) va.push(null);
+      va[vi] = value;
+      return '(vararg)';
+    }
+    if (n === 0) return null;
     const slots = localSlots(frame);
     if (n > slots.length) return null;
     const { slot, name } = slots[n - 1];

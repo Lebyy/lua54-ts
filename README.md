@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-2581_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-2599_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_32-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_33-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -118,7 +118,7 @@ trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 2581 tests (node --test)
+npm test             # 2599 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -175,7 +175,7 @@ vm.disableTrace();        // stops and clears
 
 ## 📋 Scope and limits
 
-**Supported (slice #32 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #33 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -189,7 +189,7 @@ vm.disableTrace();        // stops and clears
 - **`utf8` library** (positions are UTF-8 **byte** offsets): `utf8.len` (returns `nil, pos` on an invalid byte), `utf8.char`, `utf8.codepoint`, `utf8.codes`, `utf8.offset`, `utf8.charpattern`; `\u{XXXX}` escapes in strings.
 - **`os` subset**: `os.time` (no args or a date table), `os.clock`, `os.date` (`%Y %y %m %d %H %M %S %j %a %b %p %%`, `*t` table, `!` prefix for UTC), `os.getenv`, `os.difftime`, `os.remove`, `os.rename`, `os.tmpname`, `os.exit` (sets `vm.exitCode`/`vm.exited` instead of exiting the host).
 - **`io` subset**: `io.write` (to the VM's output buffer), `io.read` from a provided stdin buffer (`createVM(src, { stdin })`; `"l"`, `"L"`, `"a"`, `"n"`, or a byte count), `io.open` + `:read`/`:write`/`:close`/`:lines`/`:flush` on real files, `io.lines(path)`, `io.stdout`; a failed `io.open` returns `nil, message`.
-- **`debug` subset**: `debug.traceback([msg])` returns a string with the frames; `debug.getinfo(level)` / `debug.getinfo(fn)` returns `source`, `short_src`, `what`, `name`, `currentline`, `linedefined`, `lastlinedefined`, `func`, `nparams`, `isvararg`, `nups`; `debug.getlocal`/`debug.setlocal` read and write the live frame's locals (function-arg form returns the parameter names with `nil` values); `debug.getupvalue`/`debug.setupvalue` read and write a closure's upvalue cells, and `debug.upvalueid`/`debug.upvaluejoin` expose cell identity and share cells between closures. `nups` omits PUC's implicit `_ENV` upvalue.
+- **`debug` subset**: `debug.traceback([msg])` returns a string with the frames; `debug.getinfo(level)` / `debug.getinfo(fn)` returns `source`, `short_src`, `what`, `name`, `currentline`, `linedefined`, `lastlinedefined`, `func`, `nparams`, `isvararg`, `nups`; `debug.getlocal`/`debug.setlocal` read and write the live frame's locals (function-arg form returns the parameter names with `nil` values); `debug.getupvalue`/`debug.setupvalue` read and write a closure's upvalue cells, and `debug.upvalueid`/`debug.upvaluejoin` expose cell identity and share cells between closures. `debug.getlocal` on a closed coroutine raises `number expected, got no value` like PUC; `nups` omits PUC's implicit `_ENV` upvalue.
 - `string` library: `len`, `sub`, `upper`, `lower`, `rep`, `reverse`, `byte`, `char`, `format` (full specifier set `%d %i %u %o %x %X %f %F %e %E %g %G %a %A %c %s %q %%` with width, precision and flags `- + space # 0`), `find` (pattern or plain), `match`, `gmatch`, `gsub` (string/table/function replacement, `%0`–`%9`, max count), plus method syntax `("abc"):upper()`.
 - **Lua patterns**: classes `%a %c %d %g %l %p %s %u %w %x %z` and uppercase complements, sets `[...]` / `[^...]` with ranges, quantifiers `* + - ?`, anchors `^`/`$`, captures incl. position captures `()`, back-references `%1`–`%9`, `%bxy`, `%f[set]`.
 - `string.pack` / `string.packsize` / `string.unpack` (PUC Lua 5.4 formats `b B h H l L j J T iN IN f d n sN cN z x X !N < > =`, optional `pos` argument, next-position return), with 159 pack and 66 unpack golden vectors from real Lua 5.4.4.
@@ -197,7 +197,7 @@ vm.disableTrace();        // stops and clears
 
 **Not yet implemented (honest gaps):**
 
-- `os`/`io`/`debug` are subsets: no `os.execute`, no `io.popen`/`io.tmpfile`/binary modes beyond `b` being accepted, no `debug.sethook`/`getlocal`/`setlocal`/`upvalueid`. `os.exit` does not terminate the host process — it sets `vm.exitCode`/`vm.exited` and stops the VM. `os.tmpname` creates a unique path inside a fresh temp directory but does not create the file. `string.*` positions are UTF-16 code units while `utf8.*` positions are UTF-8 bytes — mixing them needs care.
+- `os`/`io`/`debug` are subsets: no `os.execute`, no `io.popen`/`io.tmpfile`/binary modes beyond `b` being accepted, only `debug.sethook` remains missing from the debug surface. `os.exit` does not terminate the host process — it sets `vm.exitCode`/`vm.exited` and stops the VM. `os.tmpname` creates a unique path inside a fresh temp directory but does not create the file. `string.*` positions are UTF-16 code units while `utf8.*` positions are UTF-8 bytes — mixing them needs care.
 - `string.format` matches PUC Lua 5.4.4 on the 653 golden vectors (incl. `%q` float hex form and `%g`/`%a`); untested edge values may still differ from glibc. `math.random` is PUC Lua 5.4's xoshiro256** and matches its seeded sequences; `math.randomseed()` with no argument uses the clock plus a JS random value, so the two returned seed parts are not portable. Pattern matching is a hand-written engine: it follows Lua 5.4 semantics on the tested cases, but pathological patterns can backtrack slowly and `%f`/`%b` edge cases are only lightly covered.
 - String indexing follows JS UTF-16 code units (so a non-BMP character counts as 2); `char` accepts 0–255. `%q` output is Lua-readable but not guaranteed byte-identical to PUC Lua (e.g. float formatting).
 - `pairs` iterates in insertion order (deterministic, unlike PUC Lua's arbitrary order). `table.sort` is a stable merge sort; an inconsistent comparator is detected via a both-orders check and a final sortedness pass, so the classic bad comparators raise, though the detection point can differ from PUC Lua.
@@ -211,7 +211,7 @@ vm.disableTrace();        // stops and clears
 ## 🧨 Tests
 
 ```sh
-npm test          # 2581 tests, node:test, zero dependencies
+npm test          # 2599 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -231,6 +231,7 @@ npm test          # 2581 tests, node:test, zero dependencies
 - `test/format.test.js` — `%d`/`%i` width/zero-pad/sign/precision, `%u`/`%o`/`%x`/`%X` unsigned 64-bit and `#`, `%f` precision/width/alt, `%e`/`%E` two-digit exponent, `%g`/`%G` trimming, `%a`/`%A` hex float, `%c`/`%s`/`%q`, inf/nan, format errors (bad specifier, missing arg, non-integer for `%d`).
 - `test/sort.test.js` — default and comparator sorts, stability with 20 equal-key items, 200-item scrambled and reversed inputs, invalid order function errors, incomparable types, rewind.
 - `test/os.test.js` — `os.remove`/`os.rename` on temp files (created and cleaned in `finally`), error triples for missing files, `os.tmpname` uniqueness, `os.exit` exit codes and that code after it does not run, `os.date` with `!` UTC vs local and `*t`.
+- `test/debug-local.test.js` — 18 golden vectors from PUC Lua 5.4.4 for `debug.getlocal`/`setlocal` edge cases: main chunk locals, nested levels, varargs by negative index (read and write), out-of-range level/index, `<const>` and to-be-closed slots (setlocal allowed, value unchanged), closed/suspended coroutine targets, and the function-argument form.
 - `test/rewind-tbc.test.js` — 5 regression tests (no PUC oracle: PUC has no rewind) that `rewind()` restores to-be-closed bookkeeping: closing still runs after a rewind, a rewound close fires again on re-run, rewinding mid-scope keeps the tbc entry, and a rewound failed `pcall` does not double-close. Verified fail-before/pass-after against the pre-fix `src/vm.js`.
 - `test/weak-coroutine.test.js` — 5 golden vectors from PUC Lua 5.4.4 for weak tables crossing coroutine frames: a value in a live suspended coroutine is kept, a dead coroutine's weak entry is cleared, weak-key tables inside a coroutine work, and a weak table owned by a coroutine behaves the same.
 - `test/weak-ephemeron.test.js` — 10 golden vectors from PUC Lua 5.4.4 for ephemeron semantics in weak-key tables: a value reachable from a root keeps its key alive, an unreachable key/value pair is cleared (including cycles and two-table chains), and values that are only reachable through the weak table do not pin their keys.
