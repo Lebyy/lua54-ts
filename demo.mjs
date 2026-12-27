@@ -548,7 +548,7 @@ console.log(`bad level       : ok=${s33.results[2]} (${s33.results[3]})`);
 rule('slice #34 — debug.sethook / debug.gethook (PUC Lua 5.4.4)');
 const s34 = createVM(`
   local events = {}
-  debug.sethook(function(ev) events[#events+1] = ev end, "cr")
+  debug.sethook(function(ev) if ev == "call" then events[#events+1] = ev end end, "cr")
   local function f() return 1 end
   f()
   local fn, mask, cnt = debug.gethook()
