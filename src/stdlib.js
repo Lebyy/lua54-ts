@@ -694,6 +694,20 @@ export function installStringLibrary(vm) {
   packageTbl.entries.set('preload', preloadTbl);
   packageTbl.entries.set('searchers', searchersTbl);
   packageTbl.entries.set('path', './?.lua');
+  packageTbl.entries.set('cpath', '/usr/local/lib/lua/5.4/?.so;/usr/lib/lua/5.4/?.so;/usr/local/lib/lua/5.4/loadall.so;./?.so');
+  packageTbl.entries.set('loadlib', new LuaNative('loadlib', (self, args) => {
+    const libname = args[0];
+    if (typeof libname !== 'string') throw argError(1, 'package.loadlib', 'string expected, got ' + luaType(libname));
+    const funcname = args[1];
+    if (typeof funcname !== 'string') throw argError(2, 'package.loadlib', 'string expected, got ' + luaType(funcname));
+    // No native C loader: always report "open" with PUC's message shape.
+    let openable = false;
+    try { openable = fs.statSync(libname).isFile(); } catch (e) { openable = false; }
+    const msg = openable
+      ? `error loading module '${funcname}' from file '${libname}':\n\tdlopen failed (C loading not supported by this VM)`
+      : `cannot open ${libname}`;
+    return multi(null, msg, 'open');
+  }));
   packageTbl.entries.set('searchpath', new LuaNative('searchpath', (self, args) => {
     const name = args[0];
     if (typeof name !== 'string') throw argError(1, 'searchpath', 'string expected, got ' + luaType(name));

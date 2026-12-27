@@ -657,4 +657,13 @@ const s41 = createVM(`
 `);
 s41.run();
 console.log(`tmpfile         : type=${s41.results[0]}, close=${s41.results[1]}, after close ok=${s41.results[2]} (${s41.results[3]})`);
+
+rule('slice #42 — package.cpath and package.loadlib error triple (PUC Lua 5.4.4)');
+const s42 = createVM(`
+  local a, b, c = package.loadlib("/tmp/definitely-not-here-xyz.so", "luaopen_x")
+  return type(package.cpath), package.cpath:match("%?%.so") ~= nil, tostring(a), type(b), tostring(c)
+`);
+s42.run();
+console.log(`cpath           : type=${s42.results[0]}, has ?.so=${s42.results[1]}`);
+console.log(`loadlib missing : a=${s42.results[2]}, b=${s42.results[3]}, c=${s42.results[4]}`);
 fsmod.rmSync(s38dir, { recursive: true, force: true });

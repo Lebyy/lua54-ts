@@ -1,0 +1,11 @@
+Lua 5.4.4  Copyright (C) 1994-2022 Lua.org, PUC-Rio
+C	1	cpath:type	OK	s:string
+C	2	cpath:has-so	OK	s:true
+C	3	cpath:has-semicolon	OK	s:true
+C	4	loadlib:missing-file	OK	s:nil|string|open
+C	5	loadlib:missing-file-msg	OK	s:cannot-open
+C	6	loadlib:not-a-shared-object	OK	s:nil|string|open
+C	7	loadlib:bad-symbol-in-libc	OK	s:nil|string|open
+C	8	loadlib:bad-args	OK	s:false|bad argument #1 to 'package.loadlib' (string expected, got nil)
+C	9	loadlib:bad-args2	OK	s:false|bad argument #2 to 'package.loadlib' (string expected, got nil)
+C	10	cpath:set-and-restore	OK	s:/tmp/?.so
