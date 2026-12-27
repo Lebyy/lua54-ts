@@ -269,3 +269,16 @@ s15.run();
 console.log(`utf8.len       : ${s15.results[0]} chars`);
 console.log(`offset -1      : byte ${s15.results[1]}`);
 console.log(`codepoint(1,1) : ${s15.results[2]}, continuation byte err=${s15.results[3]} (${s15.results[4]})`);
+
+rule('slice #16 — string.gsub / string.gmatch parity with PUC Lua 5.4');
+const s16 = createVM(`
+  local a, n = string.gsub("hello world", "(o)", "[%1]")
+  local b, m = string.gsub("x=1, y=2", "(%\w+)=(%\w+)", "%2=%1")
+  local caps = {}
+  for k, v in string.gmatch("a=1, b=2", "(%\w+)=(%\w+)") do caps[#caps+1] = k .. v end
+  return a, n, b, m, table.concat(caps, ",")
+`);
+s16.run();
+console.log(`gsub %1        : ${s16.results[0]} (${s16.results[1]})`);
+console.log(`gsub swap      : ${s16.results[2]} (${s16.results[3]})`);
+console.log(`gmatch pairs   : ${s16.results[4]}`);

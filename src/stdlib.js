@@ -279,13 +279,22 @@ export function installStringLibrary(vm) {
     const s = checkString(args, 0, 'gmatch');
     const p = checkString(args, 1, 'gmatch');
     let pos = 0;
-    const iter = new LuaNative('gmatch_iter', (vm2) => {
-      let r;
-      try { r = pat.nextMatch(s, p, pos); } catch (e) { patternErr(e); }
-      if (!r) return multi();
-      pos = r.nextPos;
-      if (r.m.captures.length === 0) return s.slice(r.m.start, r.m.end);
-      return multi(...pat.captureValues(s, r.m));
+    let lastmatch = -1;
+    const anchored = p.startsWith('^');
+    const iter = new LuaNative('gmatch_iter', () => {
+      while (pos <= s.length) {
+        if (anchored) return multi();
+        let r;
+        try { r = pat.nextMatch(s, p, pos); } catch (e) { patternErr(e); }
+        if (!r) return multi();
+        const m = r.m;
+        if (m.end <= lastmatch) { pos = m.start + 1; continue; }
+        lastmatch = m.end;
+        pos = m.end;
+        if (m.captures.length === 0) return s.slice(m.start, m.end);
+        return multi(...pat.captureValues(s, m));
+      }
+      return multi();
     });
     return iter;
   });
@@ -295,36 +304,51 @@ export function installStringLibrary(vm) {
     const p = checkString(args, 1, 'gsub');
     const repl = args[2];
     const maxN = args[3] === undefined ? Infinity : checkInt(args, 3, 'gsub');
-    let out = '';
-    let pos = 0;
-    let count = 0;
-    for (;;) {
-      if (count >= maxN) break;
-      let r;
-      try { r = pat.nextMatch(s, p, pos); } catch (e) { patternErr(e); }
-      if (!r) break;
-      const { m } = r;
-      out += s.slice(pos, m.start);
-      const caps = pat.captureValues(s, m);
+    const apply = (m, caps) => {
       let value;
       if (typeof repl === 'string' || typeof repl === 'bigint' || typeof repl === 'number') {
         value = expandReplacement(String(repl), s, m);
       } else if (repl instanceof LuaTable) {
         const key = caps.length ? caps[0] : s.slice(m.start, m.end);
         const got = self.getTable(repl, key);
-        value = got === null || got === undefined ? s.slice(m.start, m.end) : self.tostring(got);
+        value = got === null || got === undefined || got === false ? s.slice(m.start, m.end) : self.tostring(got);
       } else if (repl instanceof LuaClosure || repl instanceof LuaNative) {
         const got = self.callSync(repl, m.captures.length ? caps : [s.slice(m.start, m.end)]);
         value = got === null || got === undefined || got === false ? s.slice(m.start, m.end) : self.tostring(got);
       } else {
-        throw argError(3, 'gsub', 'string/function/table expected');
+        throw argError(3, 'gsub', 'string/function/table expected, got ' + luaType(repl));
       }
-      out += value;
-      count += 1;
-      pos = r.nextPos;
+      return value;
+    };
+    let out = '';
+    let pos = 0;
+    let lastmatch = -1;
+    let count = 0;
+    for (;;) {
+      if (count >= maxN) break;
+      let r;
+      const anchored = p.startsWith('^');
+      if (anchored && pos > 0) break;
+      try { r = pat.nextMatch(s, p, pos); } catch (e) {
+        if (/unfinished capture/.test(e.message)) { r = { m: { start: pos, end: pos, captures: [] } }; }
+        else patternErr(e);
+      }
+      if (!r) break;
+      const { m } = r;
+      if (m.end > lastmatch) {
+        const caps = pat.captureValues(s, m);
+        out += s.slice(lastmatch < 0 ? 0 : lastmatch, m.start);
+        out += apply(m, caps);
+        lastmatch = m.end;
+        count += 1;
+        pos = m.end;
+      } else {
+        // empty match right after the previous match: copy one char and move on
+        pos = m.end + 1;
+      }
       if (pos > s.length) break;
     }
-    out += s.slice(pos);
+    out += s.slice(lastmatch < 0 ? 0 : lastmatch);
     return multi(out, BigInt(count));
   });
 
