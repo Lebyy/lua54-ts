@@ -544,3 +544,17 @@ const s33 = createVM(`
 s33.run();
 console.log(`vararg get/set  : ${s33.results[0]} -> ${s33.results[1]}`);
 console.log(`bad level       : ok=${s33.results[2]} (${s33.results[3]})`);
+
+rule('slice #34 — debug.sethook / debug.gethook (PUC Lua 5.4.4)');
+const s34 = createVM(`
+  local events = {}
+  debug.sethook(function(ev) events[#events+1] = ev end, "cr")
+  local function f() return 1 end
+  f()
+  local fn, mask, cnt = debug.gethook()
+  debug.sethook()
+  return table.concat(events, ","), mask, tostring(cnt)
+`);
+s34.run();
+console.log(`hook events     : ${s34.results[0]}`);
+console.log(`hook mask       : ${s34.results[1]}, count=${s34.results[2]}`);

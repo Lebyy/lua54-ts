@@ -44,6 +44,11 @@ export class LuaVM {
     this.breakpoints = new Set();       // source lines where step() reports a hit
     this.watchedGlobals = new Map();    // name -> last seen value
     this.finalizables = new Set();      // tables whose metatable has __gc
+    this.hookFn = null;                 // debug.sethook function
+    this.hookMask = '';                 // call/return/line/count mask
+    this.hookCount = 0;                 // count-hook interval
+    this.hookCounter = 0;               // steps since last count hook
+    this.inHook = false;                // hooks disabled while a hook runs
     this.gcRunning = true;              // collectgarbage("stop"/"restart")
     this.traceLimit = 0;                // 0 = off
     this.traceBuf = [];                 // ring buffer of recent step records
@@ -94,6 +99,16 @@ export class LuaVM {
       throw e;
     }
     this.steps += 1;
+    if (this.hookFn && !this.inHook) {
+      if (this.hookMask.includes('l') && instr.line !== this.lastHookLine) {
+        this.lastHookLine = instr.line;
+        this.fireHook('line', instr.line);
+      }
+      if (this.hookMask.includes('c') && this.hookCount > 0) {
+        this.hookCounter += 1;
+        if (this.hookCounter >= this.hookCount) { this.hookCounter = 0; this.fireHook('count'); }
+      }
+    }
     const hitBreakpoint = this.breakpoints.size > 0 && this.breakpoints.has(instr.line);
     const watch = this.lastWatch || null;
     this.lastWatch = null;
@@ -379,6 +394,7 @@ export class LuaVM {
         break; // marker consumed; exactly n values remain on the stack
       }
       case 'RET': {
+        if (this.hookFn && this.hookMask.includes('r')) this.fireHook('return');
         let results;
         if (a === -1) results = stack.filter((v) => !(v instanceof MultiMarker));
         else results = stack.splice(stack.length - a, a);
@@ -414,16 +430,19 @@ export class LuaVM {
       const frame = this.makeFrame(fn, args);
       frame.want = want;
       this.frames.push(frame);
+      if (this.hookFn && this.hookMask.includes('c')) this.fireHook('call');
       return;
     }
     if (fn instanceof LuaNative) {
       const prevWant = this.currentWant;
       this.currentWant = want;
+      if (this.hookFn && this.hookMask.includes('c')) this.fireHook('call');
       let res;
       try {
         res = fn.fn(this, args);
       } finally {
         this.currentWant = prevWant;
+        if (this.hookFn && this.hookMask.includes('r')) this.fireHook('return');
       }
       if (this.yielded) return; // coroutine.yield: results arrive on resume
       const results = res instanceof Multi ? res.values : [res === undefined ? null : res];
@@ -438,6 +457,15 @@ export class LuaVM {
       }
     }
     throw new LuaRuntimeError(`attempt to call a ${this.typeName(fn)} value`);
+  }
+
+  fireHook(event, line) {
+    if (!this.hookFn || this.inHook) return;
+    this.inHook = true;
+    try {
+      this.callSync(this.hookFn, line === undefined ? [event] : [event, line]);
+    } catch (_) { /* hook errors are ignored by PUC's debug API path */ }
+    finally { this.inHook = false; }
   }
 
   /** Call a function from host code / metamethods, returning its first result. */

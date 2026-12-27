@@ -1,0 +1,11 @@
+H	1	hook:set-call	OK	s:call,call
+H	2	hook:set-return	OK	s:return,return
+H	3	hook:set-line	OK	s:ok
+H	4	hook:count	OK	s:true
+H	5	hook:get-hook-none	OK	s:nil
+H	6	hook:get-hook-set	OK	s:true|c|0
+H	7	hook:get-hook-line-mask	OK	s:true|l|0
+H	8	hook:clear	OK	s:nil
+H	9	hook:args-event-name	OK	s:call
+H	10	hook:not-in-hook	OK	s:true
+H	11	hook:mask-string	OK	s:crl

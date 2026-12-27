@@ -4,7 +4,7 @@
 // temp file and delete it). debug.traceback/getinfo read the VM's frame list.
 
 import fs from 'node:fs';
-import { LuaTable, LuaNative, LuaThread, LuaRuntimeError, multi, luaType } from './values.js';
+import { LuaTable, LuaClosure, LuaNative, LuaThread, LuaRuntimeError, multi, luaType } from './values.js';
 
 function argError(n, name, message) {
   return new LuaRuntimeError(`bad argument #${n} to '${name}' (${message})`);
@@ -298,6 +298,29 @@ export function installDebugLibrary(vm) {
       return t;
     }
     throw argError(1, 'getinfo', 'function or level expected');
+  });
+
+  // ---- debug.sethook / debug.gethook (slice #34) ----
+  def('sethook', (self, args) => {
+    const fn = args[0];
+    if (fn === null || fn === undefined) {
+      self.hookFn = null; self.hookMask = ''; self.hookCount = 0; self.inHook = false;
+      return multi();
+    }
+    if (!(fn instanceof LuaClosure || fn instanceof LuaNative)) throw argError(1, 'sethook', 'function expected');
+    const mask = args[1] === undefined || args[1] === null ? '' : String(args[1]);
+    const count = args[2] === undefined || args[2] === null ? 0 : Number(args[2]);
+    self.hookFn = fn;
+    self.hookMask = mask + (count > 0 ? 'c' : '');
+    self.hookCount = count;
+    self.hookCounter = 0;
+    self.inHook = false;
+    return multi();
+  });
+
+  def('gethook', (self, args) => {
+    if (!self.hookFn) return multi();
+    return multi(self.hookFn, self.hookMask, BigInt(self.hookCount));
   });
 
   // ---- debug.getlocal / debug.setlocal (slice #21) ----
