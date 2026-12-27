@@ -1,0 +1,24 @@
+G	1	continue-loop	OK	1,3,5
+G	2	continue-while	OK	1,2,4,5
+G	3	continue-repeat	OK	1,3,4
+G	4	goto-break-nested	OK	3
+G	5	goto-loop	OK	5
+G	6	goto-forward-block	OK	1
+G	7	goto-function-end	LOADERR
+G	8	goto-in-function	OK	13
+G	9	err-no-label	LOADERR
+G	10	err-dup-label	LOADERR
+G	11	err-into-local	LOADERR
+G	12	goto-out-local	OK	ok
+G	13	goto-nested-three	OK	111121211221
+G	14	goto-nested-out	OK	ok
+G	15	unused-label	OK	1
+G	16	label-after-return	LOADERR
+G	17	goto-locals	OK	12
+G	18	goto-break-with-var	LOADERR
+G	19	goto-reinit	OK	10
+G	20	goto-repeat-out	OK	3
+G	21	goto-loop-local	OK	10,30,40
+G	22	goto-if	LOADERR
+G	23	goto-from-nested	OK	1
+G	24	goto-into-loop	OK	3

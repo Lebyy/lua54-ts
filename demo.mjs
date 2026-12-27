@@ -295,3 +295,19 @@ s17.run();
 console.log(`%q "a\\nb"     : ${JSON.stringify(s17.results[0])}`);
 console.log(`%a 1.5         : ${s17.results[1]}`);
 console.log(`%g 1/3         : ${s17.results[2]}, bad spec err=${s17.results[3]} (${s17.results[4]})`);
+
+rule('slice #18 — goto / labels match PUC Lua 5.4.4');
+const s18 = createVM(`
+  local t = {}
+  for i = 1, 5 do
+    if i % 2 == 0 then goto continue end
+    t[#t+1] = i
+    ::continue::
+  end
+  local n = 0
+  for i = 1, 3 do for j = 1, 3 do if j == 2 then goto out end n = n + 1 end ::out:: end
+  return table.concat(t, ","), n
+`);
+s18.run();
+console.log(`goto continue  : ${s18.results[0]}`);
+console.log(`goto out nested: ${s18.results[1]} iterations`);
