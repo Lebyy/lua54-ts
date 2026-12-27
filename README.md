@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-193_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-352_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_12-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_13-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -99,6 +99,11 @@ os.date UTC    : 2026-01-01 00:00:00
 os.tmpname     : string
 
 ── slice #12 — breakpoints, watchpoints, and a bounded vm.trace()
+
+── slice #13 — string.pack / string.packsize match PUC Lua 5.4.4
+pack <i4d      : 78563412000000000000f83f
+packsize       : 12
+
 breakpoint hit : line 3 at step 5 (depth 1)
 watchpoints    : 0->1, 1->3, 3->6, 6->10, 10->15
 trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
@@ -109,7 +114,7 @@ trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 193 tests (node --test)
+npm test             # 352 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -166,7 +171,7 @@ vm.disableTrace();        // stops and clears
 
 ## 📋 Scope and limits
 
-**Supported (slice #12 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #13 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -183,6 +188,7 @@ vm.disableTrace();        // stops and clears
 - **`debug` subset**: `debug.traceback([msg])` returns a string with the frames; `debug.getinfo(level)` / `debug.getinfo(fn)` returns `source`, `short_src`, `what`, `name`, `currentline`, `linedefined`, `lastlinedefined`, `func`.
 - `string` library: `len`, `sub`, `upper`, `lower`, `rep`, `reverse`, `byte`, `char`, `format` (full specifier set `%d %i %u %o %x %X %f %F %e %E %g %G %a %A %c %s %q %%` with width, precision and flags `- + space # 0`), `find` (pattern or plain), `match`, `gmatch`, `gsub` (string/table/function replacement, `%0`–`%9`, max count), plus method syntax `("abc"):upper()`.
 - **Lua patterns**: classes `%a %c %d %g %l %p %s %u %w %x %z` and uppercase complements, sets `[...]` / `[^...]` with ranges, quantifiers `* + - ?`, anchors `^`/`$`, captures incl. position captures `()`, back-references `%1`–`%9`, `%bxy`, `%f[set]`.
+- `string.pack` / `string.packsize` (PUC Lua 5.4 formats `b B h H l L j J T iN IN f d n sN cN z x X !N < > =`), with 159 golden vectors from real Lua 5.4.4; `string.unpack` is not implemented yet.
 - `table` library: `insert`, `remove`, `concat`, `sort` (stable O(n log n) merge sort, default order or a comparator; an inconsistent comparator raises `invalid order function for sorting`), `unpack` (multi-return, negative indices), `pack` (sets `n`), `move` (overlapping ranges, negative indices).
 
 **Not yet implemented (honest gaps):**
@@ -201,7 +207,7 @@ vm.disableTrace();        // stops and clears
 ## 🧨 Tests
 
 ```sh
-npm test          # 193 tests, node:test, zero dependencies
+npm test          # 352 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -221,6 +227,7 @@ npm test          # 193 tests, node:test, zero dependencies
 - `test/format.test.js` — `%d`/`%i` width/zero-pad/sign/precision, `%u`/`%o`/`%x`/`%X` unsigned 64-bit and `#`, `%f` precision/width/alt, `%e`/`%E` two-digit exponent, `%g`/`%G` trimming, `%a`/`%A` hex float, `%c`/`%s`/`%q`, inf/nan, format errors (bad specifier, missing arg, non-integer for `%d`).
 - `test/sort.test.js` — default and comparator sorts, stability with 20 equal-key items, 200-item scrambled and reversed inputs, invalid order function errors, incomparable types, rewind.
 - `test/os.test.js` — `os.remove`/`os.rename` on temp files (created and cleaned in `finally`), error triples for missing files, `os.tmpname` uniqueness, `os.exit` exit codes and that code after it does not run, `os.date` with `!` UTC vs local and `*t`.
+- `test/pack.test.js` — 159 golden vectors from PUC Lua 5.4.4 for `string.pack`/`string.packsize`: integers `b B h H l L j J T iN IN`, floats `f d n`, strings `sN s cN z`, padding/alignment `x X !N`, endianness `< > =`, and the exact error messages for overflow, bad format options and bad alignment.
 - `test/table.test.js` — `table.pack` (`n` field, embedded nils), `table.unpack` multi-return with ranges and negative indices, `table.move` copies, overlapping ranges in both directions, negative indices and empty ranges.
 - `test/debugvm.test.js` — breakpoint hits and `runToBreakpoint` stopping, removing/clearing breakpoints, watchpoints reporting old/new only on real changes, unwatching, bounded opt-in trace (and that `trace()` returns a copy), rewind truncating the trace and re-running identically, breakpoints inside function calls.
 

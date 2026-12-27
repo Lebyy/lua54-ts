@@ -238,3 +238,13 @@ const [sa, sb, f1, i1, r1, z1] = s12.results;
 console.log(`seed returned  : ${sa}, ${sb}`);
 console.log(`draws          : ${Number(f1).toPrecision(17)}, ${i1}, ${r1}, ${z1}`);
 console.log(`lua 5.4 ref    : 0.93081217803956817, 50, 4, -3807604385970496171`);
+
+rule('slice #13 — string.pack / string.packsize match PUC Lua 5.4.4');
+const s13 = createVM(`
+  local bytes = string.pack("<i4d", 305419896, 1.5)
+  local hex = bytes:gsub(".", function(c) return string.format("%02x", string.byte(c)) end)
+  return hex, string.packsize("<i4d")
+`);
+s13.run();
+console.log(`pack <i4d      : ${s13.results[0]}`);
+console.log(`packsize       : ${s13.results[1]}`);
