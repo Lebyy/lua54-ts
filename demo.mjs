@@ -587,3 +587,18 @@ s36.run();
 console.log(`loadfile mul    : ${s36.results[0]}`);
 console.log(`dofile no args : ok=${s36.results[1]} (${s36.results[2]})`);
 fsmod.rmSync(tmpDir, { recursive: true, force: true });
+
+rule('slice #37 — require / package.loaded (PUC Lua 5.4.4)');
+const reqDir = fsmod.mkdtempSync(pathmod.join(osmod.tmpdir(), 'lua54-demo-req-'));
+fsmod.writeFileSync(pathmod.join(reqDir, 'modx.lua'), 'return { v = 7 }\n');
+const s37 = createVM(`
+  package.path = ${JSON.stringify(reqDir + '/?.lua')} .. ';' .. package.path
+  local a = require("modx")
+  local b = require("modx")
+  local ok, err = pcall(require, "nope")
+  return tostring(a.v), tostring(a == b), tostring(ok), tostring(err):match("module '[^']+' not found")
+`);
+s37.run();
+console.log(`require modx    : v=${s37.results[0]}, cached=${s37.results[1]}`);
+console.log(`require missing : ok=${s37.results[2]} (${s37.results[3]})`);
+fsmod.rmSync(reqDir, { recursive: true, force: true });

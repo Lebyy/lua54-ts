@@ -1,0 +1,28 @@
+R	1	req:basic	OK	s:table|a
+R	2	req:cache	OK	s:true|1
+R	3	req:dependency	OK	s:b|a
+R	4	req:nil-returns-true	OK	s:true
+R	5	req:missing	OK	s:false|module 'modmissing' not found:
+	no field package.preload['modmissing']
+	no file '/tmp/lua54-require-test-modmissing.lua'
+	no file '/usr/local/share/lua/5.4/modmissing.lua'
+	no file '/usr/local/share/lua/5.4/modmissing/init.lua'
+	no file '/usr/local/lib/lua/5.4/modmissing.lua'
+	no file '/usr/local/lib/lua/5.4/modmissing/init.lua'
+	no file '/usr/share/lua/5.4/modmissing.lua'
+	no file '/usr/share/lua/5.4/modmissing/init.lua'
+	no file './modmissing.lua'
+	no file './modmissing/init.lua'
+	no file '/usr/local/lib/lua/5.4/modmissing.so'
+	no file '/usr/lib/aarch64-linux-gnu/lua/5.4/modmissing.so'
+	no file '/usr/lib/lua/5.4/modmissing.so'
+	no file '/usr/local/lib/lua/5.4/loadall.so'
+	no file './modmissing.so'
+R	6	req:syntax-error	OK	s:false|unexpected symbol near <eof>
+R	7	req:runtime-error	OK	s:false|module boom
+R	8	req:loaded-table	OK	s:table|true
+R	9	req:searchers-type	OK	s:table
+R	10	req:path-type	OK	s:string
+R	11	req:preloaded	OK	s:true
+R	12	req:cyclic	OK	s:false|error loading module 'cyc1' from file '/tmp/lua54-require-test-cyc1.lua':
+	C stack overflow

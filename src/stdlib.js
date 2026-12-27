@@ -684,6 +684,59 @@ export function installStringLibrary(vm) {
     return multi(...out);
   });
 
+  // ---- require / package (slice #37) ----
+  const packageTbl = new LuaTable();
+  const loadedTbl = new LuaTable();
+  const preloadTbl = new LuaTable();
+  const searchersTbl = new LuaTable();
+  packageTbl.entries.set('loaded', loadedTbl);
+  packageTbl.entries.set('preload', preloadTbl);
+  packageTbl.entries.set('searchers', searchersTbl);
+  packageTbl.entries.set('path', './?.lua');
+  loadedTbl.entries.set('string', vm.globals.entries.get('string'));
+  loadedTbl.entries.set('table', vm.globals.entries.get('table'));
+  loadedTbl.entries.set('math', vm.globals.entries.get('math'));
+  loadedTbl.entries.set('io', vm.globals.entries.get('io'));
+  loadedTbl.entries.set('os', vm.globals.entries.get('os'));
+  loadedTbl.entries.set('debug', vm.globals.entries.get('debug'));
+  loadedTbl.entries.set('utf8', vm.globals.entries.get('utf8'));
+  loadedTbl.entries.set('coroutine', vm.globals.entries.get('coroutine'));
+  loadedTbl.entries.set('package', packageTbl);
+  vm.globals.entries.set('package', packageTbl);
+
+  vm.globals.entries.set('require', new LuaNative('require', (self, args) => {
+    const name = args[0] === undefined || args[0] === null ? null : String(args[0]);
+    if (name === null) throw argError(1, 'require', 'string expected, got nil');
+    const cached = loadedTbl.entries.get(name);
+    if (cached !== undefined) return cached;
+    const tried = [];
+    // preload
+    const pre = preloadTbl.entries.get(name);
+    if (pre instanceof LuaClosure || pre instanceof LuaNative) {
+      const out = self.callSync(pre, [name, ':preload:']);
+      const v = out === null || out === undefined ? true : out;
+      loadedTbl.entries.set(name, v);
+      return v;
+    }
+    tried.push(`no field package.preload['${name}']`);
+    // files from package.path
+    const pkgPath = String(packageTbl.entries.get('path') || '');
+    const pieces = pkgPath.split(';').filter((x) => x !== '');
+    for (const piece of pieces) {
+      const file = piece.replace(/\?/g, name.replace(/\./g, '/'));
+      let src;
+      try { src = fs.readFileSync(file, 'utf8'); } catch (e) { tried.push(`no file '${file}'`); continue; }
+      const [fn, err] = self.loadChunk(src, `@${file}`, null, null);
+      if (err !== null) throw new LuaRuntimeError(`error loading module '${name}' from file '${file}':\n\t${err}`);
+      let out;
+      try { out = fn.fn(self, [name, file]); } catch (e) { throw e; }
+      const v = out instanceof Multi ? (out.values[0] === undefined || out.values[0] === null ? true : out.values[0]) : (out === undefined || out === null ? true : out);
+      loadedTbl.entries.set(name, v);
+      return v;
+    }
+    throw new LuaRuntimeError(`module '${name}' not found:\n\t${tried.join('\n\t')}`);
+  }));
+
   // ---- loadfile / dofile (slice #36) ----
   const loadFileChunk = (self, path, mode, env) => {
     let src;
@@ -729,8 +782,11 @@ export function installStringLibrary(vm) {
       case 'collect': self.gcCollect(); return 0n;
       case 'count': {
         let n = 0;
+        const seen = new Set();
         const count = (v) => {
           if (v === null || v === undefined || typeof v !== 'object') return;
+          if (seen.has(v)) return;
+          seen.add(v);
           n += 1;
           if (v instanceof LuaTable) for (const [k, val] of v.entries) { count(k); count(val); }
         };
@@ -1158,6 +1214,17 @@ export function installStdlib(vm) {
   installSelect(vm);
   installCoroutineLibrary(vm);
   installUtf8AndOs(vm);
+  // package.loaded mirrors the preloaded standard libraries (after they exist)
+  const pkg = vm.globals.entries.get('package');
+  if (pkg instanceof LuaTable) {
+    const loaded = pkg.entries.get('loaded');
+    if (loaded instanceof LuaTable) {
+      for (const name of ['string', 'table', 'math', 'io', 'os', 'debug', 'utf8', 'coroutine', 'package']) {
+        const mod = vm.globals.entries.get(name);
+        if (mod !== undefined) loaded.entries.set(name, mod);
+      }
+    }
+  }
 }
 
 /* ----------------------------------------------------------- math lib */
