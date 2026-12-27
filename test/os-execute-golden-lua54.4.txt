@@ -1,0 +1,10 @@
+hello
+X	1	exec:true	OK	s:true
+X	2	exec:false	OK	s:nil
+X	3	exec:exit-code	OK	s:nil|exit|7
+X	4	exec:echo	OK	s:true
+X	5	exec:shell-ops	OK	s:nil
+X	6	exec:missing-cmd	OK	s:nil
+X	7	exec:nil	OK	s:true
+X	8	exec:nonstring	OK	s:nil
+X	9	exec:no-args	OK	s:true

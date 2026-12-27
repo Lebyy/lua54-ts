@@ -3,6 +3,7 @@
 // JS strings, so byte offsets are UTF-8 byte offsets computed on demand).
 
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { LuaTable, LuaClosure, LuaNative, LuaRuntimeError, LuaThread, Multi, multi, luaType } from './values.js';
@@ -1759,6 +1760,18 @@ export function installOsLibrary(vm) {
   def('tmpname', (self) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lua54-ts-'));
     return path.join(dir, 'tmpfile');
+  });
+
+  def('execute', (self, args) => {
+    // PUC 5.4: os.execute([cmd]) returns true (status 0), or nil + "exit"/"signal" + code.
+    if (args[0] === undefined || args[0] === null) return true;
+    const cmd = String(args[0]);
+    const res = spawnSync('/bin/sh', ['-c', cmd], { stdio: 'inherit' });
+    if (res.error) return multi(null, 'exit', 1);
+    if (res.signal) return multi(null, 'signal', 0);
+    const status = res.status === null ? 1 : res.status;
+    if (status === 0) return true;
+    return multi(null, 'exit', BigInt(status));
   });
 
   def('exit', (self, args) => {

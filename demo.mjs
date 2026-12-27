@@ -620,4 +620,15 @@ const s38 = createVM(`
 s38.run();
 console.log(`searchpath      : hit=${s38.results[0]}, miss=${s38.results[1]}, errmsg=${s38.results[2]}`);
 console.log(`custom searcher : require('virtual').v = ${s38.results[3]}`);
+
+rule('slice #39 — os.execute status semantics (PUC Lua 5.4.4)');
+const s39 = createVM(`
+  local ok = os.execute("true")
+  local a, b, c = os.execute("exit 7")
+  local miss = os.execute("false")
+  return tostring(ok), tostring(a), tostring(b), tostring(c), tostring(miss)
+`);
+s39.run();
+console.log(`os.execute true : ${s39.results[0]}`);
+console.log(`os.execute exit7: ${s39.results[1]}, ${s39.results[2]}, ${s39.results[3]}; false -> ${s39.results[4]}`);
 fsmod.rmSync(s38dir, { recursive: true, force: true });
