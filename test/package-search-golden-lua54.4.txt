@@ -1,0 +1,14 @@
+S	1	sp:hit	OK	s:/tmp/lua54-search-test-hit.lua
+S	2	sp:sep-dash	OK	s:/tmp/lua54-search-test-a-b.lua
+S	3	sp:missing	OK	s:nil|no file '/tmp/lua54-search-test-nope.lua'
+	no file '/tmp/lua54-search-test-nope/init.lua'
+S	4	sp:sep-miss	OK	s:/tmp/lua54-search-test-a-b.lua
+S	5	sp:sep-hit	OK	s:/tmp/lua54-search-test-a-b.lua
+S	6	sp:empty-path	OK	s:nil|no file ''
+S	7	sp:bad-arg	ERR	bad argument #1 to 'searchpath' (string expected, got nil)
+S	8	sr:type	OK	s:table|true
+S	9	sr:custom	OK	s:1
+S	10	sr:custom-loader-data	OK	s:withdata|:DATA:
+S	11	sr:error-strings-collected	OK	true
+S	12	sr:reenter	OK	s:true|true
+S	13	sr:searcher-raises	OK	true

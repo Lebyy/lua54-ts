@@ -533,6 +533,33 @@ export class LuaVM {
   }
 
   /** Call a function from host code / metamethods, returning its first result. */
+  callSyncRaw(fn, args) {
+    if (fn instanceof LuaNative) {
+      const res = fn.fn(this, args);
+      if (res instanceof Multi) return res;
+      return multi(res === undefined ? null : res);
+    }
+    if (fn instanceof LuaClosure) {
+      const base = this.frames.length;
+      const caller = this.frames[base - 1];
+      const mark = caller ? caller.stack.length : 0;
+      const frame = this.makeFrame(fn, args);
+      frame.want = -1;
+      this.frames.push(frame);
+      while (this.frames.length > base && !this.done) this.step();
+      if (this.frames.length > base) this.frames.length = base;
+      const pushed = caller ? caller.stack.splice(mark) : [];
+      const results = [];
+      for (const v of pushed) if (!(v instanceof MultiMarker)) results.push(v === undefined ? null : v);
+      return multi(...results);
+    }
+    if (fn instanceof LuaTable && fn.metatable) {
+      const handler = fn.metatable.entries.get('__call');
+      if (handler) return this.callSyncRaw(handler, [fn, ...args]);
+    }
+    throw new LuaRuntimeError(`attempt to call a ${this.typeName(fn)} value`);
+  }
+
   callSync(fn, args) {
     if (fn instanceof LuaNative) {
       const res = fn.fn(this, args);

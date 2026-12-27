@@ -602,3 +602,20 @@ s37.run();
 console.log(`require modx    : v=${s37.results[0]}, cached=${s37.results[1]}`);
 console.log(`require missing : ok=${s37.results[2]} (${s37.results[3]})`);
 fsmod.rmSync(reqDir, { recursive: true, force: true });
+
+rule('slice #38 — package.searchpath and extensible package.searchers (PUC Lua 5.4.4)');
+const s38 = createVM(`
+  local dir = ${JSON.stringify(reqDir)}
+  package.path = dir .. '/?.lua;' .. package.path
+  local found, missing = package.searchpath('modx', package.path)
+  local foundErr = package.searchpath('nope', package.path)
+  table.insert(package.searchers, function(name)
+    if name == 'virtual' then return function() return { v = 42 } end, ':virtual:' end
+    return "\n\tno virtual '" .. name .. "'"
+  end)
+  local m = require('virtual')
+  return tostring(found ~= nil), tostring(missing), tostring(foundErr ~= nil), tostring(m.v)
+`);
+s38.run();
+console.log(`searchpath      : hit=${s38.results[0]}, miss=${s38.results[1]}, err=${s38.results[2]}`);
+console.log(`custom searcher : require('virtual').v = ${s38.results[3]}`);

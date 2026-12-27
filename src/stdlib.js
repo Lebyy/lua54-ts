@@ -693,6 +693,46 @@ export function installStringLibrary(vm) {
   packageTbl.entries.set('preload', preloadTbl);
   packageTbl.entries.set('searchers', searchersTbl);
   packageTbl.entries.set('path', './?.lua');
+  packageTbl.entries.set('searchpath', new LuaNative('searchpath', (self, args) => {
+    const name = args[0];
+    if (typeof name !== 'string') throw argError(1, 'searchpath', 'string expected, got ' + luaType(name));
+    const pathArg = args[1] === undefined || args[1] === null ? String(packageTbl.entries.get('path') || '') : String(args[1]);
+    const sep = args[2] === undefined || args[2] === null ? '.' : String(args[2]);
+    const rep = args[3] === undefined || args[3] === null ? '/' : String(args[3]);
+    const modName = sep === '' ? name : name.split(sep).join(rep);
+    const tried = [];
+    for (const piece of pathArg.split(';')) {
+      const file = piece.replace(/\?/g, modName);
+      try { fs.statSync(file); return multi(file, null); }
+      catch (e) { tried.push(`no file '${file}'`); }
+    }
+    return multi(null, tried.join('\n\t'));
+  }));
+
+  // Searchers are called by require in order; each returns a loader (+ data)
+  // or a string describing where it looked.
+  const preloadSearcher = new LuaNative('preload_searcher', (self, args) => {
+    const name = String(args[0]);
+    const pre = preloadTbl.entries.get(name);
+    if (pre instanceof LuaClosure || pre instanceof LuaNative) return multi(pre, ':preload:');
+    return `\n\tno field package.preload['${name}']`;
+  });
+  const luaSearcher = new LuaNative('lua_searcher', (self, args) => {
+    const name = String(args[0]);
+    const pkgPath = String(packageTbl.entries.get('path') || '');
+    const tried = [];
+    for (const piece of pkgPath.split(';')) {
+      const file = piece.replace(/\?/g, name.replace(/\./g, '/'));
+      let src;
+      try { src = fs.readFileSync(file, 'utf8'); } catch (e) { tried.push(`no file '${file}'`); continue; }
+      const [fn, err] = self.loadChunk(src, `@${file}`, null, null);
+      if (err !== null) throw new LuaRuntimeError(`error loading module '${name}' from file '${file}':\n\t${err}`);
+      return multi(fn, file);
+    }
+    return tried.map((t) => `\n\t${t}`).join('');
+  });
+  searchersTbl.entries.set(1n, preloadSearcher);
+  searchersTbl.entries.set(2n, luaSearcher);
   loadedTbl.entries.set('string', vm.globals.entries.get('string'));
   loadedTbl.entries.set('table', vm.globals.entries.get('table'));
   loadedTbl.entries.set('math', vm.globals.entries.get('math'));
@@ -710,39 +750,38 @@ export function installStringLibrary(vm) {
     if (name === null) throw argError(1, 'require', 'string expected, got nil');
     const cached = loadedTbl.entries.get(name);
     if (cached !== undefined) return cached;
-    if (loadingModules.has(name)) throw new LuaRuntimeError("C stack overflow");
-    const tried = [];
-    // preload
-    const pre = preloadTbl.entries.get(name);
-    if (pre instanceof LuaClosure || pre instanceof LuaNative) {
-      const out = self.callSync(pre, [name, ':preload:']);
-      const v = out === null || out === undefined ? true : out;
-      loadedTbl.entries.set(name, v);
-      return v;
-    }
-    tried.push(`no field package.preload['${name}']`);
-    // files from package.path
-    const pkgPath = String(packageTbl.entries.get('path') || '');
-    const pieces = pkgPath.split(';').filter((x) => x !== '');
-    for (const piece of pieces) {
-      const file = piece.replace(/\?/g, name.replace(/\./g, '/'));
-      let src;
-      try { src = fs.readFileSync(file, 'utf8'); } catch (e) { tried.push(`no file '${file}'`); continue; }
-      const [fn, err] = self.loadChunk(src, `@${file}`, null, null);
-      if (err !== null) throw new LuaRuntimeError(`error loading module '${name}' from file '${file}':\n\t${err}`);
-      loadingModules.add(name);
-      let out;
-      try { out = fn.fn(self, [name, file]); }
-      catch (e) {
-        loadingModules.delete(name);
-        throw e;
+    if (loadingModules.has(name)) throw new LuaRuntimeError('C stack overflow');
+    const messages = [];
+    const n = Number(searchersTbl.entries.get('n') || 0);
+    // iterate searchers in numeric order
+    const keys = [];
+    for (const k of searchersTbl.entries.keys()) if (typeof k === 'bigint' && k > 0n) keys.push(k);
+    keys.sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+    for (const k of keys) {
+      const searcher = searchersTbl.entries.get(k);
+      if (!(searcher instanceof LuaClosure || searcher instanceof LuaNative)) continue;
+      let res;
+      try { res = self.callSyncRaw(searcher, [name]); }
+      catch (e) { throw e; }
+      if (res instanceof Multi) {
+        const loader = res.values[0];
+        const extra = res.values[1] === undefined ? null : res.values[1];
+        if (typeof loader === 'function' || loader instanceof LuaClosure || loader instanceof LuaNative) {
+          loadingModules.add(name);
+          let out;
+          try { out = self.callSyncRaw(loader, [name, extra]); }
+          finally { loadingModules.delete(name); }
+          const first = out instanceof Multi ? out.values[0] : out;
+          const v = first === undefined || first === null ? true : first;
+          loadedTbl.entries.set(name, v);
+          return v;
+        }
+        if (typeof loader === 'string') { messages.push(loader); continue; }
+        throw new LuaRuntimeError(`module '${name}' not found`);
       }
-      loadingModules.delete(name);
-      const v = out instanceof Multi ? (out.values[0] === undefined || out.values[0] === null ? true : out.values[0]) : (out === undefined || out === null ? true : out);
-      loadedTbl.entries.set(name, v);
-      return v;
+      if (typeof res === 'string') messages.push(res);
     }
-    throw new LuaRuntimeError(`module '${name}' not found:\n\t${tried.join('\n\t')}`);
+    throw new LuaRuntimeError(`module '${name}' not found:${messages.join('')}`);
   }));
 
   // ---- loadfile / dofile (slice #36) ----
