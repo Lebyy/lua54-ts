@@ -429,3 +429,17 @@ const s26 = createVM(`
 s26.run();
 console.log(`<const> value   : ${s26.results[0]} (assignment is a compile-time error)`);
 console.log(`__close error   : ok=${s26.results[1]}, ${s26.results[2]}`);
+
+rule('slice #27 — coroutine.close runs pending __close (PUC Lua 5.4.4)');
+const s27 = createVM(`
+  local log = {}
+  local co = coroutine.create(function()
+    local x <close> = setmetatable({}, { __close = function() log[#log+1] = "closed" end })
+    coroutine.yield("paused")
+  end)
+  local ok, v = coroutine.resume(co)
+  local cok = coroutine.close(co)
+  return tostring(ok) .. ":" .. tostring(v), tostring(cok), table.concat(log, ","), coroutine.status(co)
+`);
+s27.run();
+console.log(`resume / close  : ${s27.results[0]} -> close=${s27.results[1]}, log=${s27.results[2]}, status=${s27.results[3]}`);
