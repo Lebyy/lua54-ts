@@ -391,6 +391,27 @@ export function installDebugLibrary(vm) {
     return multi(name === undefined ? null : name);
   });
 
+  def('upvalueid', (self, args) => {
+    const fn = args[0];
+    const index = Number(args[1]);
+    const cells = upvalueCells(fn);
+    if (!cells || !Number.isFinite(index) || index < 1 || index > cells.length) return multi();
+    return cells[index - 1];
+  });
+
+  def('upvaluejoin', (self, args) => {
+    const f1 = args[0];
+    const n1 = Number(args[1]);
+    const f2 = args[2];
+    const n2 = Number(args[3]);
+    const c1 = upvalueCells(f1);
+    const c2 = upvalueCells(f2);
+    if (!c1 || !Number.isFinite(n1) || n1 < 1 || n1 > c1.length) throw argError(2, 'upvaluejoin', 'invalid upvalue index');
+    if (!c2 || !Number.isFinite(n2) || n2 < 1 || n2 > c2.length) throw argError(4, 'upvaluejoin', 'invalid upvalue index');
+    f1.upvalues[n1 - 1] = c2[n2 - 1];
+    return multi();
+  });
+
   def('setlocal', (self, args) => {
     const lvl = Number(args[0]);
     const index = Number(args[1]);

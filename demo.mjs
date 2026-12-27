@@ -367,3 +367,17 @@ const s22 = createVM(`
 `);
 s22.run();
 console.log(`upvalue          : ${s22.results[0]} -> shared cell now ${s22.results[1]}/${s22.results[2]}`);
+
+rule('slice #23 — debug.upvalueid / debug.upvaluejoin (PUC Lua 5.4.4)');
+const s23 = createVM(`
+  local x, y = "X", "Y"
+  local function f() return x end
+  local function g() return y end
+  local before = debug.upvalueid(f, 1) == debug.upvalueid(g, 1)
+  debug.upvaluejoin(f, 1, g, 1)
+  local after = debug.upvalueid(f, 1) == debug.upvalueid(g, 1)
+  return tostring(before), tostring(after), f() .. ":" .. g()
+`);
+s23.run();
+console.log(`shared before/after: ${s23.results[0]} -> ${s23.results[1]}`);
+console.log(`after join         : f()=${s23.results[2]}`);

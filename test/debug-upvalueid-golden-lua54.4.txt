@@ -1,0 +1,13 @@
+V	1	id:same-fn-same-up	OK	true
+V	2	id:two-closures-share	OK	true
+V	3	id:different-ups	OK	false
+V	4	id:different-locals	OK	false
+V	5	id:type	OK	s:userdata
+V	6	id:oor	OK	s:nil
+V	7	id:cfunc	OK	s:nil
+V	8	join:1	OK	s:Y:Y
+V	9	join:write-through	OK	s:42:42
+V	10	join:ret	ERR	bad argument #1 to 'tostring' (value expected)
+V	11	join:oor	ERR	bad argument #2 to 'upvaluejoin' (invalid upvalue index)
+V	12	join:identical	ERR	bad argument #1 to 'tostring' (value expected)
+V	13	join:shared-then-id	OK	true
