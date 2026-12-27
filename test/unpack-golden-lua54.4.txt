@@ -1,0 +1,80 @@
+U	1	"b"	fb	-	OK	-5,2
+U	2	"B"	c8	-	OK	200,2
+U	3	"h"	d4fe	-	OK	-300,3
+U	4	"H"	60ea	-	OK	60000,3
+U	5	"l"	35fb048ee0feffff	-	OK	-1234567890123,9
+U	6	"L"	f0debc9a78563412	-	OK	1311768467463790320,9
+U	7	"j"	0000000000000080	-	OK	-9223372036854775808,9
+U	8	"J"	ffffffffffffffff	-	OK	-1,9
+U	9	"T"	7856341200000000	-	OK	305419896,9
+U	10	"i1"	fb	-	OK	-5,2
+U	11	"i2"	d4fe	-	OK	-300,3
+U	12	"i3"	90eefe	-	OK	-70000,4
+U	13	"i4"	90eefeff	-	OK	-70000,5
+U	14	"i8"	ffffffffffffffff	-	OK	-1,9
+U	15	"i16"	feffffffffffffffffffffffffffffff	-	OK	-2,17
+U	16	"I1"	c8	-	OK	200,2
+U	17	"I2"	60ea	-	OK	60000,3
+U	18	"I4"	00286bee	-	OK	4000000000,5
+U	19	"I8"	ffffffffffffffff	-	OK	-1,9
+U	20	"I16"	02000000000000000000000000000000	-	OK	2,17
+U	21	"f"	0000c03f	-	OK	1.5,5
+U	22	"f"	000000bf	-	OK	-0.5,5
+U	23	"d"	000000000000f83f	-	OK	1.5,9
+U	24	"d"	9a9999999999b93f	-	OK	0.10000000000000001,9
+U	25	"n"	0000000000000a40	-	OK	3.25,9
+U	26	"<f"	0000c03f	-	OK	1.5,5
+U	27	">f"	3fc00000	-	OK	1.5,5
+U	28	">d"	3ff8000000000000	-	OK	1.5,9
+U	29	"=d"	000000000000f83f	-	OK	1.5,9
+U	30	">i4"	01020304	-	OK	16909060,5
+U	31	"<i4"	04030201	-	OK	16909060,5
+U	32	"=i2"	3412	-	OK	4660,3
+U	33	"s1"	026869	-	OK	"hi",4
+U	34	"s4"	0500000068656c6c6f	-	OK	"hello",10
+U	35	"s"	0300000000000000616263	-	OK	"abc",12
+U	36	"s16"	00000000000000000000000000000000	-	OK	"",17
+U	37	"c3"	616200	-	OK	"ab\0",4
+U	38	"c5"	6162630000	-	OK	"abc\0\0",6
+U	39	"c0"		-	OK	"",1
+U	40	"z"	68656c6c6f00	-	OK	"hello",7
+U	41	"z"	00	-	OK	"",2
+U	42	"i4i4"	0100000002000000	-	OK	1,2,9
+U	43	"bxb"	010002	-	OK	1,2,4
+U	44	"bXi4b"	0102	-	OK	1,2,3
+U	45	"!4i4i4"	0100000002000000	-	OK	1,2,9
+U	46	"!8<i4Xi8"	0100000000000000	-	OK	1,9
+U	47	"!16<i8b"	010000000000000002	-	OK	1,2,10
+U	48	"i4i4"	0100000002000000	-5	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	50	"<i4"	07000000	1	OK	7,5
+U	51	"<i4"	07000000	2	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	53	"<i4"	07000000	5	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	55	"<i4"	07000000	-1	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	57	"<i4"	07000000	-3	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	59	"s"	0300000000000000616263	2	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	61	"i4"	616263	-	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	63	"d"	616263	-	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	65	"z"	616263	-	ERR	"bad argument #2 to 'string.unpack' (unfinished string for format 'z')"
+UMSG	bad argument #2 to 'string.unpack' (unfinished string for format 'z')
+U	67	"s4"	0300	-	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	69	"c5"	616263	-	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	71	"i4"	01000000	0	OK	1,5
+U	72	"i4"	07000000	5	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	74	"i4"	07000000	-6	OK	7,5
+U	75	"i4"		-	ERR	"bad argument #2 to 'string.unpack' (data string too short)"
+UMSG	bad argument #2 to 'string.unpack' (data string too short)
+U	77	""	07000000	-	OK	1
+U	78	""	616263	2	OK	2
+U	79	"i4"	01000000	1.5	ERR	"bad argument #3 to 'string.unpack' (number has no integer representation)"
+UMSG	bad argument #3 to 'string.unpack' (number has no integer representation)

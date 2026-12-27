@@ -329,11 +329,11 @@ export function installStringLibrary(vm) {
   });
 
   // ---- string.pack / string.packsize (PUC Lua 5.4 semantics) ----
-  const packBadArgX = (isPacksize, msg = "invalid next option for option 'X'") => {
-    throw argError(1, isPacksize ? 'string.packsize' : 'string.pack', msg);
+  const packBadArgX = (isPacksize, msg = "invalid next option for option 'X'", name) => {
+    throw argError(1, name || (isPacksize ? 'string.packsize' : 'string.pack'), msg);
   };
-  const packBadArg = (n, msg) => {
-    throw argError(n, 'string.pack', msg);
+  const packBadArg = (n, msg, name = 'string.pack') => {
+    throw argError(n, name, msg);
   };
   const packParse = (st, msg, isPacksize) => {
     throw new LuaRuntimeError(msg);
@@ -397,22 +397,23 @@ export function installStringLibrary(vm) {
       default: packParse(st, `invalid format option '${c}'`, isPacksize);
     }
   };
-  const packDetails = (st, totalsize, isPacksize) => {
+  const packDetails = (st, totalsize, isPacksize, fname) => {
+    const nm = fname || (isPacksize ? 'string.packsize' : 'string.pack');
     const first = packGetOption(st, isPacksize);
     let opt = first.opt;
     let size = first.size;
     let align = size;
     if (opt === 'paddalign') {
-      if (st.i >= st.s.length) packBadArgX(isPacksize);
+      if (st.i >= st.s.length) packBadArgX(isPacksize, undefined, nm);
       const nx = packGetOption(st, isPacksize);
-      if (nx.opt === 'char' || nx.opt === 'nop' || nx.size === 0) packBadArgX(isPacksize);
+      if (nx.opt === 'char' || nx.opt === 'nop' || nx.size === 0) packBadArgX(isPacksize, undefined, nm);
       align = nx.size;
     }
     let ntoalign = 0;
     if (align > 1 && opt !== 'char') {
       if (align > st.maxalign) align = st.maxalign;
       if (align > 1) {
-        if ((align & (align - 1)) !== 0) packBadArgX(isPacksize, 'format asks for alignment not power of 2');
+        if ((align & (align - 1)) !== 0) packBadArgX(isPacksize, 'format asks for alignment not power of 2', nm);
         ntoalign = (align - (totalsize % align)) % align;
       }
     }
@@ -550,6 +551,110 @@ export function installStringLibrary(vm) {
       total += d.ntoalign + d.size;
     }
     return BigInt(total);
+  });
+
+  // ---- string.unpack (PUC Lua 5.4 semantics) ----
+  const unpackReadIntBytes = (bytes, start, size, little, unsigned) => {
+    // returns signed 64-bit BigInt; errors if a size > 8 value does not fit
+    const n = Math.min(size, 8);
+    let acc = 0n;
+    for (let i = n - 1; i >= 0; i--) {
+      acc = (acc << 8n) | BigInt(bytes[start + (little ? i : size - 1 - i)]);
+    }
+    let v;
+    if (size >= 8) v = BigInt.asIntN(64, acc);
+    else v = unsigned ? BigInt.asUintN(size * 8, acc) : BigInt.asIntN(size * 8, acc);
+    if (size > 8) {
+      // extra leading bytes must be zero (or sign-extension for signed values)
+      for (let i = 8; i < size; i++) {
+        const b = bytes[start + (little ? i : size - 1 - i)];
+        if (b !== 0 && b !== 0xff) throw new LuaRuntimeError('integer does not fit into Lua Integer');
+      }
+      if (v < 0n || bytes[start + (little ? 8 : size - 9)] === 0xff) {
+        let anyFF = false;
+        for (let i = 8; i < size; i++) if (bytes[start + (little ? i : size - 1 - i)] === 0xff) anyFF = true;
+        if (!anyFF) { /* high bytes zero but sign bit set: value is legitimately negative low-64 */ }
+      }
+    }
+    return v;
+  };
+
+  def('unpack', (self, args) => {
+    const fmt = checkString(args, 0, 'unpack');
+    const data = checkString(args, 1, 'unpack');
+    const bytes = toByteList(data);
+    const ld = bytes.length;
+    let pos1 = 1;
+    if (args[2] !== undefined && args[2] !== null) {
+      let p;
+      if (typeof args[2] === 'bigint') p = args[2];
+      else if (typeof args[2] === 'number') { if (!Number.isInteger(args[2])) throw argError(3, 'string.unpack', 'number has no integer representation'); p = BigInt(args[2]); }
+      else throw argError(3, 'string.unpack', 'number expected, got ' + luaType(args[2]));
+      let pi = Number(p);
+      if (pi < 0) pi = ld + pi + 1;
+      if (pi < 1) pi = 1;
+      pos1 = pi;
+    }
+    if (pos1 < 1 || pos1 > ld + 1) throw argError(3, 'string.unpack', 'initial position out of string');
+    let pos = pos1 - 1;
+    const st = { s: fmt, i: 0, little: true, maxalign: 1 };
+    const out = [];
+    const short = () => { throw argError(2, 'string.unpack', 'data string too short'); };
+    while (st.i < st.s.length) {
+      const d = packDetails(st, pos, false, 'string.unpack');
+      const opt = d.opt;
+      if (opt === 'nop') continue;
+      if (pos + d.ntoalign + d.size > ld) short();
+      pos += d.ntoalign;
+      if (opt === 'paddalign') continue;
+      if (opt === 'padding') { pos += 1; continue; }
+      switch (opt) {
+        case 'int':
+        case 'uint': {
+          out.push(unpackReadIntBytes(bytes, pos, d.size, st.little, opt === 'uint'));
+          pos += d.size;
+          break;
+        }
+        case 'float': {
+          const dv = new DataView(new ArrayBuffer(8));
+          for (let k = 0; k < 4; k++) dv.setUint8(k, bytes[pos + k]);
+          out.push(dv.getFloat32(0, st.little));
+          pos += 4;
+          break;
+        }
+        case 'double': {
+          const dv = new DataView(new ArrayBuffer(8));
+          for (let k = 0; k < 8; k++) dv.setUint8(k, bytes[pos + k]);
+          out.push(dv.getFloat64(0, st.little));
+          pos += 8;
+          break;
+        }
+        case 'string': {
+          const lenBig = unpackReadIntBytes(bytes, pos, d.size, st.little);
+          const len = Number(BigInt.asUintN(64, lenBig));
+          pos += d.size;
+          if (len < 0 || pos + len > ld) short();
+          out.push(fromByteList(bytes.slice(pos, pos + len)));
+          pos += len;
+          break;
+        }
+        case 'char': {
+          out.push(fromByteList(bytes.slice(pos, pos + d.size)));
+          pos += d.size;
+          break;
+        }
+        case 'zstr': {
+          let end = pos;
+          while (end < ld && bytes[end] !== 0) end++;
+          if (end >= ld) throw argError(2, 'string.unpack', "unfinished string for format 'z'");
+          out.push(fromByteList(bytes.slice(pos, end)));
+          pos = end + 1;
+          break;
+        }
+      }
+    }
+    out.push(BigInt(pos + 1));
+    return multi(...out);
   });
 
   vm.globals.entries.set('string', lib);
