@@ -115,7 +115,7 @@ function makeFile(vm, handle) {
     });
     return iter;
   });
-  def('flush', (self, args) => args[0]);
+  def('flush', (self, args) => true);
 
   const mt = new LuaTable();
   mt.entries.set('__index', methods);
@@ -216,6 +216,27 @@ export function installIoLibrary(vm) {
       closed: false,
     };
     return makeFile(vm, handle);
+  });
+
+  def('tmpfile', (self, args) => {
+    let buf = '';
+    const handle = {
+      reader: makeReader(''),
+      write: (text) => { buf += text; },
+      close: () => true,
+      closed: false,
+    };
+    // the reader sees what has been written so far (no seek needed for the
+    // fresh-file read cases)
+    const file = makeFile(vm, handle);
+    handle.reader = {
+      readLine: (keep) => makeReader(buf).readLine(keep),
+      readAll: () => makeReader(buf).readAll(),
+      readNumber: () => makeReader(buf).readNumber(),
+      readN: (n) => makeReader(buf).readN(n),
+      get pos() { return 0; },
+    };
+    return file;
   });
 
   def('lines', (self, args) => {

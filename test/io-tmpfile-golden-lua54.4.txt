@@ -1,0 +1,10 @@
+T	1	tmp:type	OK	s:userdata
+T	2	tmp:write-returns-file	OK	s:true
+T	3	tmp:close-true	OK	s:true
+T	4	tmp:read-empty	OK	s:
+T	5	tmp:read-line-empty	OK	s:nil
+T	6	tmp:use-after-close	OK	s:false|attempt to use a closed file
+T	7	tmp:write-then-close-ok	OK	s:true
+T	8	tmp:flush	OK	s:false
+T	9	tmp:two-independent	OK	s:true
+T	10	tmp:lines-empty	OK	0

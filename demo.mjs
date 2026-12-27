@@ -646,4 +646,15 @@ const s40 = createVM(`
 s40.run();
 console.log(`popen read      : "${s40.results[0]}"`);
 console.log(`close           : ${s40.results[1]} vs ${s40.results[2]}`);
+
+rule('slice #41 — io.tmpfile in-memory handle (PUC Lua 5.4.4)');
+const s41 = createVM(`
+  local f = assert(io.tmpfile())
+  local t = type(f)
+  local ok = f:close()
+  local ok2, err = pcall(function() return f:read("a") end)
+  return t, tostring(ok), tostring(ok2), tostring(err):match("closed file")
+`);
+s41.run();
+console.log(`tmpfile         : type=${s41.results[0]}, close=${s41.results[1]}, after close ok=${s41.results[2]} (${s41.results[3]})`);
 fsmod.rmSync(s38dir, { recursive: true, force: true });
