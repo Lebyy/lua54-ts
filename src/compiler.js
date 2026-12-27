@@ -18,6 +18,8 @@ class FuncState {
       consts: [],
       nslots: 0,
       slotNames: [],
+      slotStart: [],
+      slotEnd: [],
       upvalues: [],
     };
     this.locals = [];
@@ -39,6 +41,8 @@ class FuncState {
 
   declareLocal(name, attrib = null) {
     const slot = this.allocSlot(name);
+    if (this.proto.slotStart[slot] === undefined) this.proto.slotStart[slot] = this.proto.code.length;
+    this.proto.slotEnd[slot] = Infinity;
     this.locals.push({ name, slot, depth: this.depth, attrib });
     return slot;
   }
@@ -82,7 +86,8 @@ class FuncState {
       }
     }
     while (this.locals.length && this.locals[this.locals.length - 1].depth >= this.depth) {
-      this.locals.pop();
+      const loc = this.locals.pop();
+      if (this.proto.slotEnd[loc.slot] === Infinity) this.proto.slotEnd[loc.slot] = this.proto.code.length;
     }
     this.depth -= 1;
   }

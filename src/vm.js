@@ -694,8 +694,15 @@ export class LuaVM {
   }
 
   // Deterministic mark/sweep used by collectgarbage("collect").
+  weakMode(t) {
+    if (!(t instanceof LuaTable) || !t.metatable) return '';
+    const m = t.metatable.entries.get('__mode');
+    return typeof m === 'string' ? m : '';
+  }
+
   gcCollect() {
     const marked = new Set();
+    const weak = new Set();
     const mark = (v) => {
       if (v === null || v === undefined) return;
       if (typeof v !== 'object') return;
@@ -703,7 +710,12 @@ export class LuaVM {
       marked.add(v);
       if (v instanceof LuaTable) {
         if (v.metatable) mark(v.metatable);
-        for (const [k, val] of v.entries) { mark(k); mark(val); }
+        const mode = this.weakMode(v);
+        if (mode) weak.add(v);
+        for (const [k, val] of v.entries) {
+          if (!mode.includes('k')) mark(k);
+          if (!mode.includes('v')) mark(val);
+        }
       } else if (v instanceof LuaClosure) {
         for (const cell of v.upvalues || []) { if (cell) mark(cell.value); }
         if (v.proto && v.proto.upvalues) for (const u of v.proto.upvalues) if (u && u.value !== undefined) mark(u.value);
@@ -719,14 +731,31 @@ export class LuaVM {
     for (const fr of this.frames) {
       if (fr.closure) mark(fr.closure);
       const names = fr.proto && fr.proto.slotNames ? fr.proto.slotNames : [];
+      const starts = fr.proto && fr.proto.slotStart ? fr.proto.slotStart : [];
+      const ends = fr.proto && fr.proto.slotEnd ? fr.proto.slotEnd : [];
+      const pc = fr.pc || 0;
       for (let i = 0; i < (fr.regs || []).length; i += 1) {
-        if (names[i] !== undefined && names[i] !== null) mark(fr.regs[i].value);
+        if (names[i] === undefined || names[i] === null) continue;
+        const st = starts[i] === undefined ? 0 : starts[i];
+        const en = ends[i] === undefined ? Infinity : ends[i];
+        if (pc >= st && pc <= en) mark(fr.regs[i].value);
       }
       for (const v of fr.stack || []) mark(v);
       for (const e of fr.tbc || []) if (e && e.cell) mark(e.cell.value);
       for (const v of fr.varargs || []) mark(v);
     }
     for (const co of this.activeThreads) mark(co);
+    // sweep weak entries whose weak side is an unreachable object
+    for (const t of weak) {
+      const mode = this.weakMode(t);
+      for (const [k, val] of t.entries) {
+        const kWeak = mode.includes('k');
+        const vWeak = mode.includes('v');
+        const kGone = kWeak && typeof k === 'object' && k !== null && !marked.has(k);
+        const vGone = vWeak && typeof val === 'object' && val !== null && !marked.has(val);
+        if (kGone || vGone) t.entries.delete(k);
+      }
+    }
     const dead = [];
     for (const t of this.finalizables) {
       if (!marked.has(t)) dead.push(t);

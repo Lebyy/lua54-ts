@@ -457,3 +457,19 @@ const s28 = createVM(`
 s28.run();
 console.log(`__gc order      : ${s28.results[0]}`);
 console.log(`gc state        : isrunning=${s28.results[1]}, count=${s28.results[2]}`);
+
+rule('slice #29 — weak tables (__mode) swept by collectgarbage (PUC Lua 5.4.4)');
+const s29 = createVM(`
+  local wv = setmetatable({}, { __mode = "v" })
+  do local x = {} wv[1] = x end
+  local wk = setmetatable({}, { __mode = "k" })
+  do local k = {} wk[k] = "v" end
+  wv[2] = "kept"
+  collectgarbage("collect")
+  local n = 0
+  for _ in pairs(wk) do n = n + 1 end
+  return tostring(wv[1]), tostring(wv[2]), n
+`);
+s29.run();
+console.log(`weak value      : cleared -> ${s29.results[0]}, strong value = ${s29.results[1]}`);
+console.log(`weak key        : entries left = ${s29.results[2]}`);
