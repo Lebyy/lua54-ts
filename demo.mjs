@@ -532,10 +532,10 @@ console.log(`closes counted  : ${s32b.results[0]} (frame tbc list survives rewin
 
 rule('slice #33 — debug.getlocal/setlocal edges (PUC Lua 5.4.4)');
 const s33 = createVM(`
-  local function f(x, y, ...)
-    local n, v = debug.getlocal(1, -1)
+  local function f(...)
+    local n, v = debug.getlocal(1, -2)
     debug.setlocal(1, -1, "NEW")
-    return tostring(n) .. "=" .. tostring(v), tostring(select(2, ...))
+    return tostring(n) .. "=" .. tostring(v), tostring(select(1, ...))
   end
   local a, b = f("p", "q")
   local ok, err = pcall(function() return debug.getlocal(99, 1) end)
