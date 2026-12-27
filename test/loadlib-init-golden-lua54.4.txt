@@ -1,0 +1,3 @@
+K	1	init:missing-symbol	OK	s:nil|string|init
+K	2	init:existing-symbol	OK	s:function|nil
+K	3	init:msg-mentions-undefined	OK	s:undefined

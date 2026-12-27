@@ -666,4 +666,20 @@ const s42 = createVM(`
 s42.run();
 console.log(`cpath           : type=${s42.results[0]}, has ?.so=${s42.results[1]}`);
 console.log(`loadlib missing : a=${s42.results[2]}, b=${s42.results[3]}, c=${s42.results[4]}`);
+
+rule('slice #43 — file:seek on io.tmpfile (PUC Lua 5.4.4)');
+const s43 = createVM(`
+  local f = assert(io.tmpfile())
+  f:write("hello")
+  local p = f:seek("set", 2)
+  local c = f:read(1)
+  local q = f:seek("end", -2)
+  local d = f:read(1)
+  local ok, err = pcall(function() return f:seek("bogus") end)
+  f:close()
+  return tostring(p) .. ":" .. tostring(c), tostring(q) .. ":" .. tostring(d), tostring(ok), tostring(err):match("invalid option '[^']+'")
+`);
+s43.run();
+console.log(`seek set 2      : pos ${s43.results[0]}; seek end -2: ${s43.results[1]}`);
+console.log(`seek bogus      : ok=${s43.results[2]} (${s43.results[3]})`);
 fsmod.rmSync(s38dir, { recursive: true, force: true });

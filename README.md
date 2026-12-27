@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-2699_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-2711_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_42-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_43-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -118,7 +118,7 @@ trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 2699 tests (node --test)
+npm test             # 2711 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -175,7 +175,7 @@ vm.disableTrace();        // stops and clears
 
 ## 📋 Scope and limits
 
-**Supported (slice #42 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #43 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -198,7 +198,7 @@ vm.disableTrace();        // stops and clears
 
 **Not yet implemented (honest gaps):**
 
-- `os`/`io`/`debug` are subsets: `os.execute` runs `/bin/sh -c` with inherited stdio and returns PUC's truth value/`"exit"` triple; `io.popen(cmd[, mode])` runs a shell command and returns a file whose `:close()` gives `true` or `nil, "exit", code` (read mode captures stdout via `spawnSync`; write mode buffers input until close); `io.tmpfile()` returns an in-memory handle (writes buffered, reads see what was written, no real file on disk); `file:flush()` returns `true` like PUC 5.4; binary modes beyond `b` being accepted, `debug.sethook`/`debug.gethook` are present (call/return/line/count masks); no `debug.getuservalue`/`setuservalue` (this VM has no userdata objects beyond upvalue cells), and hooks fire on Lua function calls, native calls and line changes — not on every instruction. `os.exit` does not terminate the host process — it sets `vm.exitCode`/`vm.exited` and stops the VM. `os.tmpname` creates a unique path inside a fresh temp directory but does not create the file. `string.*` positions are UTF-16 code units while `utf8.*` positions are UTF-8 bytes — mixing them needs care.
+- `os`/`io`/`debug` are subsets: `os.execute` runs `/bin/sh -c` with inherited stdio and returns PUC's truth value/`"exit"` triple; `io.popen(cmd[, mode])` runs a shell command and returns a file whose `:close()` gives `true` or `nil, "exit", code` (read mode captures stdout via `spawnSync`; write mode buffers input until close); `io.tmpfile()` returns an in-memory handle (writes buffered, reads see what was written, `file:seek` supported, no real file on disk); `file:flush()` returns `true` like PUC 5.4; binary modes beyond `b` being accepted, `debug.sethook`/`debug.gethook` are present (call/return/line/count masks); no `debug.getuservalue`/`setuservalue` (this VM has no userdata objects beyond upvalue cells), and hooks fire on Lua function calls, native calls and line changes — not on every instruction. `os.exit` does not terminate the host process — it sets `vm.exitCode`/`vm.exited` and stops the VM. `os.tmpname` creates a unique path inside a fresh temp directory but does not create the file. `string.*` positions are UTF-16 code units while `utf8.*` positions are UTF-8 bytes — mixing them needs care.
 - `string.format` matches PUC Lua 5.4.4 on the 653 golden vectors (incl. `%q` float hex form and `%g`/`%a`); untested edge values may still differ from glibc. `math.random` is PUC Lua 5.4's xoshiro256** and matches its seeded sequences; `math.randomseed()` with no argument uses the clock plus a JS random value, so the two returned seed parts are not portable. Pattern matching is a hand-written engine: it follows Lua 5.4 semantics on the tested cases, but pathological patterns can backtrack slowly and `%f`/`%b` edge cases are only lightly covered.
 - String indexing follows JS UTF-16 code units (so a non-BMP character counts as 2); `char` accepts 0–255. `%q` output is Lua-readable but not guaranteed byte-identical to PUC Lua (e.g. float formatting).
 - `pairs` iterates in insertion order (deterministic, unlike PUC Lua's arbitrary order). `table.sort` is a stable merge sort; an inconsistent comparator is detected via a both-orders check and a final sortedness pass, so the classic bad comparators raise, though the detection point can differ from PUC Lua.
@@ -212,7 +212,7 @@ vm.disableTrace();        // stops and clears
 ## 🧨 Tests
 
 ```sh
-npm test          # 2699 tests, node:test, zero dependencies
+npm test          # 2711 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -232,6 +232,8 @@ npm test          # 2699 tests, node:test, zero dependencies
 - `test/format.test.js` — `%d`/`%i` width/zero-pad/sign/precision, `%u`/`%o`/`%x`/`%X` unsigned 64-bit and `#`, `%f` precision/width/alt, `%e`/`%E` two-digit exponent, `%g`/`%G` trimming, `%a`/`%A` hex float, `%c`/`%s`/`%q`, inf/nan, format errors (bad specifier, missing arg, non-integer for `%d`).
 - `test/sort.test.js` — default and comparator sorts, stability with 20 equal-key items, 200-item scrambled and reversed inputs, invalid order function errors, incomparable types, rewind.
 - `test/os.test.js` — `os.remove`/`os.rename` on temp files (created and cleaned in `finally`), error triples for missing files, `os.tmpname` uniqueness, `os.exit` exit codes and that code after it does not run, `os.date` with `!` UTC vs local and `*t`.
+- `test/io-seek.test.js` — 10 golden vectors from PUC Lua 5.4.4 for `file:seek([whence[, offset]])` on `io.tmpfile`: `set`/`cur`/`end`, offsets, default, `invalid option 'x'`, non-number offset, closed file, negative position → `nil`.
+- `test/package-loadlib-init.test.js` — 2 golden vectors for `package.loadlib`'s `"init"` branch: an ELF file whose symbol is absent returns `nil, msg, "init"` with `undefined symbol` in the message.
 - `test/package-cpath.test.js` — 10 golden vectors from PUC Lua 5.4.4 for `package.cpath` (string, `?.so` pattern, `;` separator, assignable) and `package.loadlib` (returns `nil, msg, "open"` with a `cannot open` message for a missing file, for a non-shared-object file and for an absent symbol; argument-type errors).
 - `test/io-tmpfile.test.js` — 10 golden vectors from PUC Lua 5.4.4 for `io.tmpfile`: type `userdata`, `:write` returning the file, `:close()` → `true`, empty reads, `attempt to use a closed file`, `:flush`, independent handles, empty `:lines()`.
 - `test/io-popen.test.js` — 10 golden vectors from PUC Lua 5.4.4 for `io.popen`: read mode (`:read("a")`, `:read("l")`, `:lines()`), write mode (piped input), `:close()` returning `true` / `nil, "exit", code`, a missing command, and the `invalid mode` / `string expected` errors.

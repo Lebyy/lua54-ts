@@ -701,12 +701,23 @@ export function installStringLibrary(vm) {
     const funcname = args[1];
     if (typeof funcname !== 'string') throw argError(2, 'package.loadlib', 'string expected, got ' + luaType(funcname));
     // No native C loader: always report "open" with PUC's message shape.
-    let openable = false;
-    try { openable = fs.statSync(libname).isFile(); } catch (e) { openable = false; }
-    const msg = openable
-      ? `error loading module '${funcname}' from file '${libname}':\n\tdlopen failed (C loading not supported by this VM)`
-      : `cannot open ${libname}`;
-    return multi(null, msg, 'open');
+    let isElf = false;
+    let exists = false;
+    try {
+      exists = fs.statSync(libname).isFile();
+      if (exists) {
+        const fd = fs.openSync(libname, 'r');
+        const head = Buffer.alloc(4);
+        fs.readSync(fd, head, 0, 4, 0);
+        fs.closeSync(fd);
+        isElf = head[0] === 0x7f && head[1] === 0x45 && head[2] === 0x4c && head[3] === 0x46;
+      }
+    } catch (e) { exists = false; isElf = false; }
+    if (!exists) return multi(null, `cannot open ${libname}`, 'open');
+    if (isElf) {
+      return multi(null, `error loading module '${funcname}' from file '${libname}':\n\tundefined symbol: ${funcname} (C loading not supported by this VM)`, 'init');
+    }
+    return multi(null, `error loading module '${funcname}' from file '${libname}':\n\tdlopen failed (C loading not supported by this VM)`, 'open');
   }));
   packageTbl.entries.set('searchpath', new LuaNative('searchpath', (self, args) => {
     const name = args[0];

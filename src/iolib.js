@@ -116,6 +116,11 @@ function makeFile(vm, handle) {
     return iter;
   });
   def('flush', (self, args) => true);
+  def('seek', (self, args) => {
+    if (handle.closed) throw new LuaRuntimeError('attempt to use a closed file');
+    if (!handle.seek) throw argError(1, 'seek', 'file is not seekable');
+    return handle.seek(args[1], args[2]);
+  });
 
   const mt = new LuaTable();
   mt.entries.set('__index', methods);
@@ -219,24 +224,62 @@ export function installIoLibrary(vm) {
   });
 
   def('tmpfile', (self, args) => {
-    let buf = '';
+    const state = { data: '', pos: 0 };
     const handle = {
-      reader: makeReader(''),
-      write: (text) => { buf += text; },
+      reader: {
+        readLine: (keep) => {
+          if (state.pos >= state.data.length) return null;
+          const nl = state.data.indexOf('\n', state.pos);
+          if (nl < 0) { const line = state.data.slice(state.pos); state.pos = state.data.length; return line; }
+          const line = state.data.slice(state.pos, keep ? nl + 1 : nl);
+          state.pos = nl + 1;
+          return line;
+        },
+        readAll: () => {
+          if (state.pos >= state.data.length) return '';
+          const rest = state.data.slice(state.pos);
+          state.pos = state.data.length;
+          return rest;
+        },
+        readNumber: () => {
+          const m = /^[ \t\r\n]*([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)/.exec(state.data.slice(state.pos));
+          if (!m) return null;
+          state.pos += m[0].length;
+          return Number(m[1]);
+        },
+        readN: (n) => {
+          if (n <= 0) return '';
+          if (state.pos >= state.data.length) return null;
+          const out = state.data.slice(state.pos, state.pos + n);
+          state.pos += out.length;
+          return out;
+        },
+        get pos() { return state.pos; },
+      },
+      write: (text) => { state.data += text; state.pos = state.data.length; },
       close: () => true,
       closed: false,
+      seek: (whence, offset) => {
+        const w = whence === undefined || whence === null ? 'cur' : String(whence);
+        let off = 0;
+        if (offset !== undefined && offset !== null) {
+          if (typeof offset === 'bigint') off = Number(offset);
+          else if (typeof offset === 'number' && Number.isFinite(offset)) off = offset;
+          else if (typeof offset === 'string' && offset.trim() !== '' && Number.isFinite(Number(offset))) off = Number(offset);
+          else throw argError(2, 'seek', 'number expected, got ' + luaType(offset));
+        }
+        let base;
+        if (w === 'set') base = 0;
+        else if (w === 'cur') base = state.pos;
+        else if (w === 'end') base = state.data.length;
+        else throw argError(1, 'seek', `invalid option '${w}'`);
+        const next = base + off;
+        if (next < 0) return multi(null);
+        state.pos = Math.min(next, state.data.length);
+        return BigInt(state.pos);
+      },
     };
-    // the reader sees what has been written so far (no seek needed for the
-    // fresh-file read cases)
-    const file = makeFile(vm, handle);
-    handle.reader = {
-      readLine: (keep) => makeReader(buf).readLine(keep),
-      readAll: () => makeReader(buf).readAll(),
-      readNumber: () => makeReader(buf).readNumber(),
-      readN: (n) => makeReader(buf).readN(n),
-      get pos() { return 0; },
-    };
-    return file;
+    return makeFile(vm, handle);
   });
 
   def('lines', (self, args) => {

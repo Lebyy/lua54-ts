@@ -1,0 +1,11 @@
+Lua 5.4.4  Copyright (C) 1994-2022 Lua.org, PUC-Rio
+K	1	seek:default	OK	s:5
+K	2	seek:set	OK	s:2|l
+K	3	seek:cur	OK	s:4|o
+K	4	seek:end	OK	s:5
+K	5	seek:end-off	OK	s:3|l
+K	6	seek:zero-len	OK	s:0
+K	7	seek:bad-whence	OK	s:false|bad argument #1 to 'seek' (invalid option 'bogus')
+K	8	seek:bad-offset	OK	s:false|bad argument #2 to 'seek' (number expected, got string)
+K	9	seek:closed	OK	s:false|attempt to use a closed file
+K	10	seek:negative-set	OK	s:nil
