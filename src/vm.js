@@ -609,10 +609,10 @@ export class LuaVM {
     const mt = t.metatable;
     if (mt) {
       const handler = mt.entries.get('__index');
-      if (handler instanceof LuaTable) return this.getTable(handler, key);
       if (handler instanceof LuaClosure || handler instanceof LuaNative) {
         return this.callSync(handler, [t, key]);
       }
+      if (handler !== undefined && handler !== null) return this.getTable(handler, key);
     }
     return null;
   }
@@ -627,11 +627,11 @@ export class LuaVM {
     const exists = t.entries.has(k);
     if (!exists && mt) {
       const handler = mt.entries.get('__newindex');
-      if (handler instanceof LuaTable) { this.setTable(handler, key, v); return; }
       if (handler instanceof LuaClosure || handler instanceof LuaNative) {
         this.callSync(handler, [t, key, v]);
         return;
       }
+      if (handler !== undefined && handler !== null) { this.setTable(handler, key, v); return; }
     }
     if (v === null) t.entries.delete(k);
     else t.entries.set(k, v);

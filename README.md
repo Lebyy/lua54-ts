@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-2405_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-2433_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_19-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_20-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -118,7 +118,7 @@ trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 2405 tests (node --test)
+npm test             # 2433 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -175,7 +175,7 @@ vm.disableTrace();        // stops and clears
 
 ## 📋 Scope and limits
 
-**Supported (slice #19 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #20 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -211,7 +211,7 @@ vm.disableTrace();        // stops and clears
 ## 🧨 Tests
 
 ```sh
-npm test          # 2405 tests, node:test, zero dependencies
+npm test          # 2433 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -231,6 +231,7 @@ npm test          # 2405 tests, node:test, zero dependencies
 - `test/format.test.js` — `%d`/`%i` width/zero-pad/sign/precision, `%u`/`%o`/`%x`/`%X` unsigned 64-bit and `#`, `%f` precision/width/alt, `%e`/`%E` two-digit exponent, `%g`/`%G` trimming, `%a`/`%A` hex float, `%c`/`%s`/`%q`, inf/nan, format errors (bad specifier, missing arg, non-integer for `%d`).
 - `test/sort.test.js` — default and comparator sorts, stability with 20 equal-key items, 200-item scrambled and reversed inputs, invalid order function errors, incomparable types, rewind.
 - `test/os.test.js` — `os.remove`/`os.rename` on temp files (created and cleaned in `finally`), error triples for missing files, `os.tmpname` uniqueness, `os.exit` exit codes and that code after it does not run, `os.date` with `!` UTC vs local and `*t`.
+- `test/meta-index.test.js` — 28 golden vectors from PUC Lua 5.4.4 for `__index`/`__newindex`: table and function handlers, chained metatables (depth 3+), `rawget`/`rawset` bypass, assignment through `__newindex` when the key already exists, `nil` values, and the error when a numeric handler is indexed.
 - `test/meta-arith.test.js` — 39 golden vectors from PUC Lua 5.4.4 for `__add __sub __mul __div __idiv __mod __pow __unm __concat __len __eq __lt __le`: operand order, left-then-right lookup, table-only `__eq`, `__le` falling back to `not (b < a)`, string/number coercion, and missing-metamethod errors.
 - `test/goto-edge.test.js` — 24 goto/label vectors from PUC Lua 5.4.4: `goto continue` in numeric/while/repeat loops, backward jumps, jumps out of nested blocks and loops, unused labels, and compile-time errors (undefined label, duplicate label, jump into a local's scope, label after `return`, `goto break` as a reserved-word name).
 - `test/format-golden.test.js` — 653 golden vectors from PUC Lua 5.4.4 for `string.format`: `%d/%i/%u/%o/%x/%X` widths/flags/precision, `%c/%s`, `%f/%e/%E/%g/%G/%a/%A`, `%q` (floats as hex, control bytes as decimal escapes, newline as `\`+newline), inf/nan casing, and the exact error texts (`no value`, `invalid conversion`, `specifier '%q' cannot have modifiers`).

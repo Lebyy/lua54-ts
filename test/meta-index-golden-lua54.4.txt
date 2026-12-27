@@ -1,0 +1,28 @@
+M	1	idx:table	OK	s:bar
+M	2	idx:table-missing	OK	nil
+M	3	idx:own-key-wins	OK	s:own
+M	4	idx:false-own-key	OK	s:false
+M	5	idx:function	OK	s:fn:foo
+M	6	idx:function-args	OK	s:zz:false
+M	7	idx:chain	OK	s:D
+M	8	idx:chain-fn	OK	s:mid:deep
+M	9	idx:chain-missing	OK	nil
+M	10	idx:rawget	OK	s:nil
+M	11	idx:rawget-own	OK	s:1
+M	12	idx:rawset	OK	s:raw
+M	13	new:table	OK	s:nil:5
+M	14	new:function	OK	s:x=1,y=2
+M	15	new:existing-key-bypasses	OK	s:2:false
+M	16	new:novalue-does-not-trigger	OK	s:1
+M	17	new:chain	OK	s:nil:v
+M	18	new:rawset	OK	s:1:false
+M	19	idx:mt-table-with-mt	OK	s:inner:k
+M	20	err:idx-number	ERR	attempt to index a number value
+M	21	err:idx-string	OK	nil
+M	22	err:newindex-number	ERR	attempt to index a number value
+M	23	err:idx-nil	ERR	attempt to index a nil value (local 'x')
+M	24	err:idx-number-val	ERR	attempt to index a number value (local 'x')
+M	25	idx:string-lib	OK	s:ABC
+M	26	idx:fn-nil	OK	s:nil
+M	27	idx:chain3	OK	s:A
+M	28	new:nil-value	OK	s:nil:nil

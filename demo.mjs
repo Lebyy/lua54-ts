@@ -325,3 +325,17 @@ const s19 = createVM(`
 s19.run();
 console.log(`v + 1          : ${s19.results[0]}`);
 console.log(`v < other      : ${s19.results[1]}, #v = ${s19.results[2]}, v .. "x" = ${s19.results[3]}`);
+
+rule('slice #20 — __index / __newindex chains and raw access (PUC Lua 5.4.4)');
+const s20 = createVM(`
+  local base = { deep = "D" }
+  local mid = setmetatable({}, { __index = base })
+  local top = setmetatable({}, { __index = mid })
+  local store = {}
+  local w = setmetatable({}, { __newindex = store })
+  w.x = 5
+  return top.deep, tostring(top.missing and "y" or "nil"), tostring(store.x), tostring(w.x), tostring(rawget(w, "x"))
+`);
+s20.run();
+console.log(`chain top.deep : ${s20.results[0]}, missing = ${s20.results[1]}`);
+console.log(`__newindex     : store.x = ${s20.results[2]}, w.x = ${s20.results[3]}, rawget = ${s20.results[4]}`);
