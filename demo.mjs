@@ -381,3 +381,18 @@ const s23 = createVM(`
 s23.run();
 console.log(`shared before/after: ${s23.results[0]} -> ${s23.results[1]}`);
 console.log(`after join         : f()=${s23.results[2]}`);
+
+rule('slice #24 — metatable __name in tostring and errors (PUC Lua 5.4.4)');
+const s24 = createVM(`
+  local t = setmetatable({}, { __name = "Foo" })
+  local s = (tostring(t):gsub("0x%x+", "0xPTR"))
+  local ok, err = pcall(function() return t + 1 end)
+  local u = setmetatable({}, { __name = "Foo" })
+  local v = setmetatable({}, { __name = "Bar" })
+  local ok2, err2 = pcall(function() return u < v end)
+  return s, err, err2
+`);
+s24.run();
+console.log(`tostring(t)    : ${s24.results[0]}`);
+console.log(`arith error    : ${s24.results[1]}`);
+console.log(`compare error  : ${s24.results[2]}`);

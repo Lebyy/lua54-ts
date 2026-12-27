@@ -1,0 +1,15 @@
+N	1	tostring:name	OK	s:Foo: 0xPTR
+N	2	tostring:name-emptystr	OK	s:: 0xPTR
+N	3	tostring:name-nonstring	OK	s:table: 0xPTR
+N	4	tostring:name-vs-tostring	OK	s:custom
+N	5	tostring:no-name	OK	s:table: 0xPTR
+N	6	err:index-name	ERR	attempt to index a nil value (field 'x')
+N	7	err:arith-name	ERR	attempt to perform arithmetic on a Foo value (local 't')
+N	8	err:concat-name	ERR	attempt to concatenate a Foo value (local 't')
+N	9	err:compare-name	ERR	attempt to compare two Foo values
+N	10	err:compare-two-name	ERR	attempt to compare Foo with Bar
+N	11	err:call-name	ERR	attempt to call a Foo value (local 't')
+N	12	err:len-name	OK	s:0
+N	13	err:name-inherited	ERR	attempt to perform arithmetic on a table value (local 't')
+N	14	err:name-nonstring-err	ERR	attempt to perform arithmetic on a table value (local 't')
+N	15	tostring:name-inherit	OK	s:table: 0xPTR

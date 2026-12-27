@@ -266,7 +266,7 @@ export class LuaVM {
             while (v.entries.has(n + 1n)) n += 1n;
             push(n);
           }
-        } else throw new LuaRuntimeError(`attempt to get length of a ${luaType(v)} value`);
+        } else throw new LuaRuntimeError(`attempt to get length of a ${this.typeName(v)} value`);
         break;
       }
       case 'ADD': case 'SUB': case 'MUL': case 'DIV': case 'IDIV': case 'MOD': case 'POW':
@@ -400,7 +400,7 @@ export class LuaVM {
         return;
       }
     }
-    throw new LuaRuntimeError(`attempt to call a ${luaType(fn)} value`);
+    throw new LuaRuntimeError(`attempt to call a ${this.typeName(fn)} value`);
   }
 
   /** Call a function from host code / metamethods, returning its first result. */
@@ -425,7 +425,7 @@ export class LuaVM {
       const handler = fn.metatable.entries.get('__call');
       if (handler) return this.callSync(handler, [fn, ...args]);
     }
-    throw new LuaRuntimeError(`attempt to call a ${luaType(fn)} value`);
+    throw new LuaRuntimeError(`attempt to call a ${this.typeName(fn)} value`);
   }
 
   /* ---------------------------------------------------------- numerics */
@@ -442,7 +442,7 @@ export class LuaVM {
       }
       if (/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(trimmed)) return Number(trimmed);
     }
-    throw new LuaRuntimeError(`attempt to perform arithmetic on a ${luaType(v)} value`);
+    throw new LuaRuntimeError(`attempt to perform arithmetic on a ${this.typeName(v)} value`);
   }
 
   toInteger(v) {
@@ -523,7 +523,7 @@ export class LuaVM {
     const part = (v) => {
       if (typeof v === 'string') return v;
       if (typeof v === 'bigint' || typeof v === 'number') return formatNumber(v);
-      throw new LuaRuntimeError(`attempt to concatenate a ${luaType(v)} value`);
+      throw new LuaRuntimeError(`attempt to concatenate a ${this.typeName(v)} value`);
     };
     return part(a) + part(b);
   }
@@ -560,9 +560,12 @@ export class LuaVM {
       let h = this.getMeta(a, '__lt');
       if (!h) h = this.getMeta(b, '__lt');
       if (h) return truthy(this.callMeta(h, a, b));
-      throw new LuaRuntimeError('attempt to compare two table values');
+      const an = this.typeName(a);
+      const bn = this.typeName(b);
+      if (an === bn) throw new LuaRuntimeError(`attempt to compare two ${an} values`);
+      throw new LuaRuntimeError(`attempt to compare ${an} with ${bn}`);
     }
-    throw new LuaRuntimeError(`attempt to compare ${luaType(a)} with ${luaType(b)}`);
+    throw new LuaRuntimeError(`attempt to compare ${this.typeName(a)} with ${this.typeName(b)}`);
   }
 
   lessEq(a, b) {
@@ -573,13 +576,13 @@ export class LuaVM {
       let lt = this.getMeta(a, '__lt');
       if (!lt) lt = this.getMeta(b, '__lt');
       if (lt) return !truthy(this.callMeta(lt, b, a));
-      throw new LuaRuntimeError('attempt to compare two table values');
+      throw new LuaRuntimeError(`attempt to compare two ${this.typeName(a)} values`);
     }
     const an = typeof a === 'bigint' || typeof a === 'number';
     const bn = typeof b === 'bigint' || typeof b === 'number';
     if (an && bn) return Number(a) <= Number(b) || a === b;
     if (typeof a === 'string' && typeof b === 'string') return a <= b;
-    throw new LuaRuntimeError(`attempt to compare ${luaType(a)} with ${luaType(b)}`);
+    throw new LuaRuntimeError(`attempt to compare ${this.typeName(a)} with ${this.typeName(b)}`);
   }
 
   /* ------------------------------------------------------------ tables */
@@ -602,7 +605,7 @@ export class LuaVM {
       if (lib instanceof LuaTable) return this.getTable(lib, key);
     }
     if (!(t instanceof LuaTable)) {
-      throw new LuaRuntimeError(`attempt to index a ${luaType(t)} value`);
+      throw new LuaRuntimeError(`attempt to index a ${this.typeName(t)} value`);
     }
     const k = this.normalizeKey(key);
     if (t.entries.has(k)) return t.entries.get(k);
@@ -619,7 +622,7 @@ export class LuaVM {
 
   setTable(t, key, value) {
     if (!(t instanceof LuaTable)) {
-      throw new LuaRuntimeError(`attempt to index a ${luaType(t)} value`);
+      throw new LuaRuntimeError(`attempt to index a ${this.typeName(t)} value`);
     }
     const k = this.normalizeKey(key);
     const v = value === undefined ? null : value;
@@ -646,7 +649,10 @@ export class LuaVM {
         const out = this.callSync(handler, [v]);
         return typeof out === 'string' ? out : formatValue(out);
       }
+      const nm = v.metatable.entries.get('__name');
+      if (typeof nm === 'string') return `${nm}: 0x${(this.nextObjId = (this.nextObjId || 1) + 1).toString(16)}`;
     }
+    if (v instanceof LuaTable) return `table: 0x${(this.nextObjId = (this.nextObjId || 1) + 1).toString(16)}`;
     return formatValue(v);
   }
 
@@ -658,6 +664,14 @@ export class LuaVM {
       if (h instanceof LuaClosure || h instanceof LuaNative) return h;
     }
     return null;
+  }
+
+  typeName(v) {
+    if (v instanceof LuaTable && v.metatable) {
+      const n = v.metatable.entries.get('__name');
+      if (typeof n === 'string') return n;
+    }
+    return luaType(v);
   }
 
   callMeta(h, a, b) {
@@ -817,7 +831,7 @@ export class LuaVM {
       }
       if (!(fn instanceof LuaClosure)) {
         co.status = 'dead';
-        return [false, `attempt to call a ${luaType(fn)} value`];
+        return [false, `attempt to call a ${this.typeName(fn)} value`];
       }
       co.frames = [this.makeFrame(fn, args)];
     } else if (co.yieldFrame !== null) {

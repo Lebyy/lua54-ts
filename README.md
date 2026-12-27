@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-2483_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-2498_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_23-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_24-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -118,7 +118,7 @@ trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 2483 tests (node --test)
+npm test             # 2498 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -175,7 +175,7 @@ vm.disableTrace();        // stops and clears
 
 ## 📋 Scope and limits
 
-**Supported (slice #23 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #24 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -202,7 +202,7 @@ vm.disableTrace();        // stops and clears
 - String indexing follows JS UTF-16 code units (so a non-BMP character counts as 2); `char` accepts 0–255. `%q` output is Lua-readable but not guaranteed byte-identical to PUC Lua (e.g. float formatting).
 - `pairs` iterates in insertion order (deterministic, unlike PUC Lua's arbitrary order). `table.sort` is a stable merge sort; an inconsistent comparator is detected via a both-orders check and a final sortedness pass, so the classic bad comparators raise, though the detection point can differ from PUC Lua.
 - Metatables cover `__index`/`__newindex`/`__call`/`__tostring` plus `__add __sub __mul __div __idiv __mod __pow __unm __concat __len __eq __lt __le` (verified by 39 PUC 5.4.4 vectors); no `__gc`, weak tables, `__close`, `__name`, or GC (host GC handles memory). `__eq`/`__lt`/`__le` results are truthy-tested rather than strictly boolean-checked, so a non-boolean return is accepted like PUC's `lua_toboolean` coercion in the `pcall` wrapper used by the goldens.
-- Float formatting follows JS shortest round-trip (`3.0` prints `3`); error messages are clear but **not byte-identical** to PUC Lua; `tostring(table)` is `"table"`.
+- Float formatting follows JS shortest round-trip (`3.0` prints `3`); error messages are clear but **not byte-identical** to PUC Lua (no variable-name annotations); `tostring(table)` now prints `table: 0x...` like PUC, with metatable `__name` overriding the prefix.
 - `rewind` restores VM state, not host I/O: `vm.output` already printed is kept; `print` side effects are not undone.
 - Snapshotting is O(reachable state) per step — fine for debugging and small scripts (default history 2000), not a design for long-running programs with huge heaps.
 - Snapshot history is not recorded while a coroutine is running, so `rewind()` cannot roll back inside a coroutine body (rewinding across a `resume` call works at the caller's level). Coroutines are single-threaded cooperative only; `coroutine.close`, `debug` hooks and `coroutine.isyieldable` inside metamethods are not covered.
@@ -211,7 +211,7 @@ vm.disableTrace();        // stops and clears
 ## 🧨 Tests
 
 ```sh
-npm test          # 2483 tests, node:test, zero dependencies
+npm test          # 2498 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -231,6 +231,7 @@ npm test          # 2483 tests, node:test, zero dependencies
 - `test/format.test.js` — `%d`/`%i` width/zero-pad/sign/precision, `%u`/`%o`/`%x`/`%X` unsigned 64-bit and `#`, `%f` precision/width/alt, `%e`/`%E` two-digit exponent, `%g`/`%G` trimming, `%a`/`%A` hex float, `%c`/`%s`/`%q`, inf/nan, format errors (bad specifier, missing arg, non-integer for `%d`).
 - `test/sort.test.js` — default and comparator sorts, stability with 20 equal-key items, 200-item scrambled and reversed inputs, invalid order function errors, incomparable types, rewind.
 - `test/os.test.js` — `os.remove`/`os.rename` on temp files (created and cleaned in `finally`), error triples for missing files, `os.tmpname` uniqueness, `os.exit` exit codes and that code after it does not run, `os.date` with `!` UTC vs local and `*t`.
+- `test/meta-name.test.js` — 15 golden vectors from PUC Lua 5.4.4 for metatable `__name`: `tostring` prefix (`Foo: 0x...`), non-string/absent `__name`, `__tostring` precedence, `__name` in arithmetic/concat/compare/call error text, and the non-inherited lookup rule.
 - `test/debug-upvalueid.test.js` — 13 golden vectors from PUC Lua 5.4.4 for `debug.upvalueid`/`debug.upvaluejoin`: identity of shared cells, type `userdata`, out-of-range and C-function cases, joining upvalues across closures with writes visible through both.
 - `test/debug-upvalue.test.js` — 14 golden vectors from PUC Lua 5.4.4 for `debug.getupvalue`/`debug.setupvalue`: named upvalues, out-of-range/zero/none/C-function cases, shared cells visible through a second closure, and setting multiple upvalues.
 - `test/debug-golden.test.js` — 23 golden vectors from PUC Lua 5.4.4 for `debug.getlocal`/`debug.setlocal` (local order, negative indices as `(vararg)`, level vs function argument, out-of-range index, writing through to the live frame) plus `debug.getinfo` `nparams`/`isvararg`/`nups`.
