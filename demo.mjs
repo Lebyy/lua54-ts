@@ -258,3 +258,14 @@ const s14 = createVM(`
 s14.run();
 console.log(`unpack <i4d    : ${s14.results[0]}, ${s14.results[1]}, ${s14.results[2]}`);
 console.log(`unpack short   : ok=${s14.results[3]}, ${s14.results[4]}`);
+
+rule('slice #15 — utf8.* parity with PUC Lua 5.4');
+const s15 = createVM(`
+  local s = "héllo 😀"
+  local ok, err = pcall(utf8.codepoint, "é", 2, 2)
+  return utf8.len(s), utf8.offset(s, -1), utf8.codepoint(s, 1, 1), ok, err
+`);
+s15.run();
+console.log(`utf8.len       : ${s15.results[0]} chars`);
+console.log(`offset -1      : byte ${s15.results[1]}`);
+console.log(`codepoint(1,1) : ${s15.results[2]}, continuation byte err=${s15.results[3]} (${s15.results[4]})`);

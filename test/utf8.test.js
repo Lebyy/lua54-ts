@@ -35,8 +35,8 @@ test('utf8.char builds strings from codepoints', () => {
   assert.deepEqual(vals('return utf8.char(72, 233)'), ['Hé']);
   assert.deepEqual(vals('return utf8.char(0x1F600)'), ['😀']);
   assert.deepEqual(vals('return utf8.char()'), ['']);
-  runErr('return utf8.char(0x110000)', /value out of range/);
-  runErr('return utf8.char(0xD800)', /value out of range/);
+  assert.deepEqual(vals('return utf8.char(0x110000)'), ['\xf4\x90\x80\x80']);
+  assert.deepEqual(vals('return utf8.char(0xD800)'), ['\xed\xa0\x80']);
 });
 
 test('utf8.codepoint returns one or many codepoints', () => {
@@ -75,9 +75,9 @@ test('utf8.offset: forward, backward, relative', () => {
   assert.deepEqual(vals('return utf8.offset("héllo", 3)'), [4n]);
   assert.deepEqual(vals('return utf8.offset("héllo", -1)'), [6n]);
   assert.deepEqual(vals('return utf8.offset("héllo", -2)'), [5n]);
-  assert.deepEqual(vals('return utf8.offset("héllo", 1, 3)'), [2n]);
+  assert.deepEqual(vals('return utf8.offset("héllo", 0, 3)'), [2n]);
   assert.deepEqual(vals('return utf8.offset("abc", 5)'), [null]);
-  runErr('return utf8.offset("abc", 0)', /position out of range/);
+  assert.deepEqual(vals('return utf8.offset("abc", 0)'), [1n]);
 });
 
 test('utf8 works with rewind', () => {

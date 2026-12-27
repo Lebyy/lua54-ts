@@ -1253,21 +1253,24 @@ export function installUtf8Library(vm) {
   const def = (name, fn) => lib.entries.set(name, new LuaNative(name, fn));
   const invalid = (pos) => new LuaRuntimeError(`invalid UTF-8 code at position ${pos}`);
 
+  const utf8Bounds = (name, i, j, len) => {
+    if (i < 1 || i > len + 1) throw argError(2, name, 'initial position out of bounds');
+    if (j < 0 || j > len) throw argError(3, name, 'final position out of bounds');
+  };
   def('len', (self, args) => {
     const s = checkString(args, 0, 'len');
     const bytes = utf8Encode(s);
     const len = bytes.length;
     let i = checkInt(args, 1, 'len', 1);
     let j = checkInt(args, 2, 'len', -1);
-    let from = i < 0 ? len + i + 1 : i;
-    let to = j < 0 ? len + j + 1 : j;
-    if (from < 1) from = 1;
-    if (to > len) to = len;
+    if (i < 0) i = len + i + 1;
+    if (j < 0) j = len + j + 1;
+    utf8Bounds('utf8.len', i, j, len);
     let count = 0;
-    let pos = from - 1;
-    while (pos < to) {
+    let pos = i - 1;
+    while (pos < j) {
       const seq = utf8Seq(bytes, pos);
-      if (!seq || pos + seq.size > to) return multi(null, BigInt(pos + 1));
+      if (!seq) return multi(null, BigInt(pos + 1));
       pos += seq.size;
       count += 1;
     }
@@ -1278,12 +1281,18 @@ export function installUtf8Library(vm) {
     const cps = [];
     for (let i = 0; i < args.length; i += 1) {
       const n = checkInt(args, i, 'char');
-      if (n < 0 || n > 0x10ffff) throw argError(i + 1, 'char', 'value out of range');
-      if (n >= 0xd800 && n <= 0xdfff) throw argError(i + 1, 'char', 'value out of range');
+      if (n < 0 || n > 0x7fffffff) throw argError(i + 1, 'char', 'value out of range');
       cps.push(n);
     }
     let out = '';
-    for (const cp of cps) out += String.fromCodePoint(cp);
+    for (const cp of cps) {
+      if (cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff)) { out += String.fromCodePoint(cp); continue; }
+      if (cp < 0x10000) { out += String.fromCharCode(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f)); continue; }
+      const bytes = cp < 0x200000 ? [0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f)]
+        : cp < 0x4000000 ? [0xf8 | (cp >> 24), 0x80 | ((cp >> 18) & 0x3f), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f)]
+        : [0xfc | (cp >> 30), 0x80 | ((cp >> 24) & 0x3f), 0x80 | ((cp >> 18) & 0x3f), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f)];
+      for (const bb of bytes) out += String.fromCharCode(bb);
+    }
     return out;
   });
 
@@ -1293,14 +1302,14 @@ export function installUtf8Library(vm) {
     const len = bytes.length;
     let i = checkInt(args, 1, 'codepoint', 1);
     let j = checkInt(args, 2, 'codepoint', i);
-    let from = i < 0 ? len + i + 1 : i;
-    let to = j < 0 ? len + j + 1 : j;
-    if (from < 1) from = 1;
-    if (to > len) to = len;
-    if (from > to) return multi();
+    if (i < 0) i = len + i + 1;
+    if (j < 0) j = len + j + 1;
+    if (i < 1) throw argError(2, 'codepoint', 'out of bounds');
+    if (j > len) throw argError(3, 'codepoint', 'out of bounds');
+    if (i > j) return multi();
     const out = [];
-    let pos = from - 1;
-    while (pos < to) {
+    let pos = i - 1;
+    while (pos < j) {
       const seq = utf8Seq(bytes, pos);
       if (!seq) throw invalid(pos + 1);
       out.push(BigInt(seq.cp));
@@ -1313,8 +1322,9 @@ export function installUtf8Library(vm) {
   def('codes', (self, args) => {
     const s = checkString(args, 0, 'codes');
     const bytes = utf8Encode(s);
-    // iterator(state, control): state is the string, control is the last
-    // returned 1-based byte position (or nil to start).
+    if (bytes.length > 0) {
+      // validate lazily like PUC: only on iteration
+    }
     const iter = new LuaNative('codes_iter', (vm2, a) => {
       const str = checkString(a, 0, 'codes');
       const prev = a[1];
@@ -1340,42 +1350,41 @@ export function installUtf8Library(vm) {
     const s = checkString(args, 0, 'offset');
     const bytes = utf8Encode(s);
     const len = bytes.length;
-    const n = checkInt(args, 1, 'offset');
-    if (n === 0) throw argError(2, 'offset', 'position out of range');
-    // start byte (1-based); default 1 for n > 0, len+1 for n < 0
+    let n = checkInt(args, 1, 'offset');
     let start;
     if (args[2] === undefined || args[2] === null) {
-      start = n > 0 ? 1 : len + 1;
+      start = n >= 0 ? 1 : len + 1;
     } else {
       let i = checkInt(args, 2, 'offset');
       start = i < 0 ? len + i + 1 : i;
-      if (start < 1 || start > len + 1) throw argError(3, 'offset', 'position out of range');
+    }
+    if (start < 1 || start > len + 1) throw argError(3, 'offset', 'position out of bounds');
+    const isCont = (p) => p <= len && (bytes[p - 1] & 0xc0) === 0x80;
+    if (n === 0) {
+      while (start > 1 && isCont(start)) start -= 1;
+      return BigInt(start);
     }
     if (n > 0) {
-      let pos = start - 1;
-      // if start points at a continuation byte, move to its character start
-      while (pos > 0 && (bytes[pos] & 0xc0) === 0x80) pos -= 1;
-      for (let k = 1; k < n; k += 1) {
-        if (pos >= len) return null;
-        const seq = utf8Seq(bytes, pos);
-        if (!seq) throw invalid(pos + 1);
-        pos += seq.size;
+      if (isCont(start)) throw argError(3, 'offset', 'initial position is a continuation byte');
+      let pos = start;
+      while (n > 1 && pos <= len) {
+        pos += 1;
+        while (isCont(pos)) pos += 1;
+        n -= 1;
       }
-      if (pos >= len) return null;
-      return BigInt(pos + 1);
+      return n === 1 ? BigInt(pos) : null;
     }
-    // n < 0: move back |n| characters from the character starting at start-1
-    let pos = start - 1;
-    while (pos > 0 && (bytes[pos] & 0xc0) === 0x80) pos -= 1;
-    for (let k = 0; k < -n; k += 1) {
-      if (pos <= 0) return null;
+    if (isCont(start)) throw argError(3, 'offset', 'initial position is a continuation byte');
+    let pos = start;
+    while (n < 0 && pos > 1) {
       pos -= 1;
-      while (pos > 0 && (bytes[pos] & 0xc0) === 0x80) pos -= 1;
+      while (isCont(pos)) pos -= 1;
+      n += 1;
     }
-    return BigInt(pos + 1);
+    return n === 0 ? BigInt(pos) : null;
   });
 
-  def('charpattern', () => '[\0-\x7F\xC2-\xFD][\x80-\xBF]*');
+  lib.entries.set('charpattern', '[\0-\x7F\xC2-\xFD][\x80-\xBF]*');
 
   vm.globals.entries.set('utf8', lib);
   return lib;
