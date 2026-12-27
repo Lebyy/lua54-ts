@@ -712,10 +712,14 @@ export class LuaVM {
         if (v.metatable) mark(v.metatable);
         const mode = this.weakMode(v);
         if (mode) weak.add(v);
-        for (const [k, val] of v.entries) {
-          if (!mode.includes('k')) mark(k);
-          if (!mode.includes('v')) mark(val);
+        if (!mode.includes('k')) {
+          for (const [k, val] of v.entries) {
+            mark(k);
+            if (!mode.includes('v')) mark(val);
+          }
         }
+        // weak-key tables are ephemerons: their entries are marked only in the
+        // fixpoint pass below, once the value (or key) is known reachable.
       } else if (v instanceof LuaClosure) {
         for (const cell of v.upvalues || []) { if (cell) mark(cell.value); }
         if (v.proto && v.proto.upvalues) for (const u of v.proto.upvalues) if (u && u.value !== undefined) mark(u.value);
@@ -745,6 +749,24 @@ export class LuaVM {
       for (const v of fr.varargs || []) mark(v);
     }
     for (const co of this.activeThreads) mark(co);
+    // ephemerons: in weak-key tables an entry's value keeps its key alive,
+    // but only when the value is a reachable object; iterate to a fixpoint.
+    const isObj = (v) => v !== null && v !== undefined && typeof v === 'object';
+    for (;;) {
+      let changed = false;
+      for (const t of weak) {
+        const mode = this.weakMode(t);
+        if (!mode.includes('k')) continue;
+        for (const [k, val] of t.entries) {
+          if (!isObj(k) || marked.has(k)) continue;
+          if (isObj(val) && marked.has(val)) {
+            mark(k);
+            changed = true;
+          }
+        }
+      }
+      if (!changed) break;
+    }
     // sweep weak entries whose weak side is an unreachable object
     for (const t of weak) {
       const mode = this.weakMode(t);

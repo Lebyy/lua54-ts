@@ -1,0 +1,10 @@
+E	1	eph:value-keeps-key	OK	0
+E	2	eph:value-reachable-key-kept	OK	s:true|true
+E	3	eph:value-unreachable-key-cleared	OK	0
+E	4	eph:cycle-cleared	OK	0
+E	5	eph:root-keeps-key-when-value-primitive	OK	0
+E	6	eph:chain-depth-2	OK	s:true|true
+E	7	eph:reachable-key-keeps-entry	OK	s:data
+E	8	eph:alive-root-value-with-dead-key	OK	s:true
+E	9	eph:kv-ephemeron	OK	0
+E	10	eph:two-tables-chained	OK	s:true|true

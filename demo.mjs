@@ -473,3 +473,22 @@ const s29 = createVM(`
 s29.run();
 console.log(`weak value      : cleared -> ${s29.results[0]}, strong value = ${s29.results[1]}`);
 console.log(`weak key        : entries left = ${s29.results[2]}`);
+
+rule('slice #30 — ephemeron semantics in weak-key tables (PUC Lua 5.4.4)');
+const s30 = createVM(`
+  local t = setmetatable({}, { __mode = "k" })
+  local k, v = {}, {}
+  t[k] = v
+  local keep = v
+  collectgarbage("collect")
+  local alive = t[k] ~= nil
+  local t2 = setmetatable({}, { __mode = "k" })
+  do local k2, v2 = {}, {} t2[k2] = v2 t2[v2] = k2 end
+  collectgarbage("collect")
+  local n2 = 0
+  for _ in pairs(t2) do n2 = n2 + 1 end
+  return tostring(alive), n2
+`);
+s30.run();
+console.log(`reachable value : key kept = ${s30.results[0]}`);
+console.log(`key<->value cycle: entries left = ${s30.results[1]}`);
