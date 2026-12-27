@@ -1,0 +1,39 @@
+M	1	add:t+num	OK	s:add:table+number
+M	2	add:num+t	OK	s:add:number+table
+M	3	sub:t-num	OK	s:sub:table+number
+M	4	mul	OK	s:mul
+M	5	div	OK	s:div
+M	6	idiv	OK	s:idiv
+M	7	mod	OK	s:mod
+M	8	pow	OK	s:pow
+M	9	unm	OK	s:unm:table
+M	10	concat:t..str	OK	s:cat:table+string
+M	11	concat:str..t	OK	s:cat:string+table
+M	12	len	OK	42:number
+M	13	eq:same-mt	OK	true:boolean
+M	14	lt	OK	true:boolean
+M	15	le	OK	true:boolean
+M	16	eq:num-str	OK	s:f
+M	17	lt:num-str	ERR	attempt to compare number with string
+M	18	err:add-plain	ERR	attempt to perform arithmetic on a table value (upvalue 'plain')
+M	19	err:unm-plain	ERR	attempt to perform arithmetic on a table value (upvalue 'plain')
+M	20	err:concat-plain	ERR	attempt to concatenate a table value (upvalue 'plain')
+M	21	err:len-plain	OK	0:number
+M	22	err:lt-plain	ERR	attempt to compare two table values
+M	23	str:add	OK	15:number
+M	24	str:concat	OK	s:1020
+M	25	eq:no-mt	OK	true:boolean
+M	26	eq:both-mt-diff	OK	true:boolean
+M	27	eq:mt-returns-nonbool	OK	true:boolean
+M	28	err:lt-nonbool	OK	true:boolean
+M	29	err:le-nonbool	OK	true:boolean
+M	30	le:fallback	OK	false:boolean
+M	31	le:fallback2	OK	true:boolean
+M	32	add:t+plain	OK	s:add:table+table
+M	33	add:plain+t	OK	s:add:table+table
+M	34	len:str	OK	3:number
+M	35	len:table-nomt	OK	3:number
+M	36	concat:num..t	OK	s:cat:number+table
+M	37	concat:t..num	OK	s:cat:table+number
+M	38	index	OK	s:idx
+M	39	add:t+mt2	OK	s:add:table+table

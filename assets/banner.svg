@@ -76,5 +76,5 @@
     <text x="900" y="272" class="lt-mono" font-size="12.5" fill="#64748b"># run again → same result, same state</text>
   </g>
 
-  <text x="72" y="332" class="lt-mono" font-size="15" fill="#8a94b3">✓ 2366 tests · snapshots preserve table &amp; cell identity · frames rolled back in place</text>
+  <text x="72" y="332" class="lt-mono" font-size="15" fill="#8a94b3">✓ 2405 tests · snapshots preserve table &amp; cell identity · frames rolled back in place</text>
 </svg>

@@ -27,7 +27,7 @@
   </defs>
 
   <rect width="1200" height="560" rx="20" fill="url(#ltf-bg)"/>
-  <text x="40" y="42" class="ltf-sans" font-size="20" font-weight="700" fill="#f8fafc">lua54-ts · slice #18</text>
+  <text x="40" y="42" class="ltf-sans" font-size="20" font-weight="700" fill="#f8fafc">lua54-ts · slice #19</text>
   <text x="40" y="66" class="ltf-mono" font-size="12.5" fill="#71809c">plain Node ESM · zero runtime deps · Lua 5.4 subset · step() + rewind()</text>
 
   <!-- pipeline row -->
@@ -95,5 +95,5 @@
 
   <text x="62" y="500" class="ltf-mono" font-size="11.5" fill="#71809c">One snapshot per instruction keeps tables and cells by identity and copies their contents, so rewind restores state in place.</text>
 
-  <text x="40" y="540" class="ltf-mono" font-size="11.5" fill="#71809c">2366 tests · demo: node demo.mjs · CI: Node 20 / 22 · MIT</text>
+  <text x="40" y="540" class="ltf-mono" font-size="11.5" fill="#71809c">2405 tests · demo: node demo.mjs · CI: Node 20 / 22 · MIT</text>
 </svg>

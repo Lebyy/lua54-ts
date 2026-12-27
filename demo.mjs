@@ -311,3 +311,17 @@ const s18 = createVM(`
 s18.run();
 console.log(`goto continue  : ${s18.results[0]}`);
 console.log(`goto out nested: ${s18.results[1]} iterations`);
+
+rule('slice #19 — arithmetic and comparison metamethods (PUC Lua 5.4.4)');
+const s19 = createVM(`
+  local v = setmetatable({}, {
+    __add = function(a, b) return "added:" .. type(b) end,
+    __lt  = function(a, b) return true end,
+    __len = function() return 3 end,
+    __concat = function(a, b) return "cat" end,
+  })
+  return v + 1, v < setmetatable({}, getmetatable(v)), #v, v .. "x"
+`);
+s19.run();
+console.log(`v + 1          : ${s19.results[0]}`);
+console.log(`v < other      : ${s19.results[1]}, #v = ${s19.results[2]}, v .. "x" = ${s19.results[3]}`);

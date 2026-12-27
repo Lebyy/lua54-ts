@@ -239,8 +239,14 @@ export class LuaVM {
       case 'POP': pop(); break;
       case 'UNM': {
         const v = pop();
-        const n = this.toNumber(v);
-        push(typeof n === 'bigint' ? wrap(-n) : -n);
+        try {
+          const n = this.toNumber(v);
+          push(typeof n === 'bigint' ? wrap(-n) : -n);
+        } catch (e) {
+          const h = this.getMeta(v, '__unm');
+          if (h) push(this.callMeta(h, v));
+          else throw e;
+        }
         break;
       }
       case 'NOT': push(!truthy(pop())); break;
@@ -253,9 +259,13 @@ export class LuaVM {
         const v = pop();
         if (typeof v === 'string') push(BigInt(Buffer.byteLength(v, 'utf8')));
         else if (v instanceof LuaTable) {
-          let n = 0n;
-          while (v.entries.has(n + 1n)) n += 1n;
-          push(n);
+          const h = this.getMeta(v, '__len');
+          if (h) push(this.callMeta(h, v));
+          else {
+            let n = 0n;
+            while (v.entries.has(n + 1n)) n += 1n;
+            push(n);
+          }
         } else throw new LuaRuntimeError(`attempt to get length of a ${luaType(v)} value`);
         break;
       }
@@ -270,7 +280,7 @@ export class LuaVM {
       case 'EQ': { const bb = pop(); const aa = pop(); push(this.equals(aa, bb)); break; }
       case 'NE': { const bb = pop(); const aa = pop(); push(!this.equals(aa, bb)); break; }
       case 'LT': { const bb = pop(); const aa = pop(); push(this.less(aa, bb)); break; }
-      case 'LE': { const bb = pop(); const aa = pop(); push(this.less(aa, bb) || this.equals(aa, bb)); break; }
+      case 'LE': { const bb = pop(); const aa = pop(); push(this.lessEq(aa, bb)); break; }
       case 'GT': { const bb = pop(); const aa = pop(); push(this.less(bb, aa)); break; }
       case 'GE': { const bb = pop(); const aa = pop(); push(this.less(bb, aa) || this.equals(aa, bb)); break; }
       case 'BAND': case 'BOR': case 'BXOR': case 'SHL': case 'SHR':
@@ -446,8 +456,15 @@ export class LuaVM {
   binaryArith(op, frame) {
     const bb = frame.stack.pop();
     const aa = frame.stack.pop();
-    const x = this.toNumber(aa);
-    const y = this.toNumber(bb);
+    let x, y;
+    try {
+      x = this.toNumber(aa);
+      y = this.toNumber(bb);
+    } catch (e) {
+      const meta = this.arithMeta(op, aa, bb);
+      if (meta !== undefined) { frame.stack.push(meta); return; }
+      throw e;
+    }
     const bothInt = typeof x === 'bigint' && typeof y === 'bigint';
     let r;
     if (op === 'ADD') r = bothInt ? wrap(x + y) : Number(x) + Number(y);
@@ -495,6 +512,14 @@ export class LuaVM {
   }
 
   concat(a, b) {
+    let h = this.getMeta(a, '__concat');
+    if (!h) h = this.getMeta(b, '__concat');
+    if (h) {
+      const out = this.callMeta(h, a, b);
+      if (typeof out === 'string') return out;
+      if (typeof out === 'bigint' || typeof out === 'number') return formatNumber(out);
+      return this.tostring(out);
+    }
     const part = (v) => {
       if (typeof v === 'string') return v;
       if (typeof v === 'bigint' || typeof v === 'number') return formatNumber(v);
@@ -505,6 +530,12 @@ export class LuaVM {
 
   equals(a, b) {
     if (a === b) return true;
+    if (a instanceof LuaTable && b instanceof LuaTable) {
+      let h = this.getMeta(a, '__eq');
+      if (!h) h = this.getMeta(b, '__eq');
+      if (h) return truthy(this.callMeta(h, a, b));
+      return false;
+    }
     const an = typeof a === 'bigint' || typeof a === 'number';
     const bn = typeof b === 'bigint' || typeof b === 'number';
     if (an && bn) {
@@ -525,6 +556,29 @@ export class LuaVM {
       return Number(a) < Number(b);
     }
     if (typeof a === 'string' && typeof b === 'string') return a < b;
+    if (a instanceof LuaTable && b instanceof LuaTable) {
+      let h = this.getMeta(a, '__lt');
+      if (!h) h = this.getMeta(b, '__lt');
+      if (h) return truthy(this.callMeta(h, a, b));
+      throw new LuaRuntimeError('attempt to compare two table values');
+    }
+    throw new LuaRuntimeError(`attempt to compare ${luaType(a)} with ${luaType(b)}`);
+  }
+
+  lessEq(a, b) {
+    if (a instanceof LuaTable && b instanceof LuaTable) {
+      let h = this.getMeta(a, '__le');
+      if (!h) h = this.getMeta(b, '__le');
+      if (h) return truthy(this.callMeta(h, a, b));
+      let lt = this.getMeta(a, '__lt');
+      if (!lt) lt = this.getMeta(b, '__lt');
+      if (lt) return !truthy(this.callMeta(lt, b, a));
+      throw new LuaRuntimeError('attempt to compare two table values');
+    }
+    const an = typeof a === 'bigint' || typeof a === 'number';
+    const bn = typeof b === 'bigint' || typeof b === 'number';
+    if (an && bn) return Number(a) <= Number(b) || a === b;
+    if (typeof a === 'string' && typeof b === 'string') return a <= b;
     throw new LuaRuntimeError(`attempt to compare ${luaType(a)} with ${luaType(b)}`);
   }
 
@@ -594,6 +648,29 @@ export class LuaVM {
       }
     }
     return formatValue(v);
+  }
+
+  /* ------------------------------------------------------- metamethods */
+
+  getMeta(v, name) {
+    if (v instanceof LuaTable && v.metatable) {
+      const h = v.metatable.entries.get(name);
+      if (h instanceof LuaClosure || h instanceof LuaNative) return h;
+    }
+    return null;
+  }
+
+  callMeta(h, a, b) {
+    const res = this.callSync(h, b === undefined ? [a] : [a, b]);
+    return res === undefined ? null : res;
+  }
+
+  arithMeta(op, a, b) {
+    const name = { ADD: '__add', SUB: '__sub', MUL: '__mul', DIV: '__div', IDIV: '__idiv', MOD: '__mod', POW: '__pow' }[op];
+    let h = this.getMeta(a, name);
+    if (!h) h = this.getMeta(b, name);
+    if (!h) return undefined;
+    return this.callMeta(h, a, b);
   }
 
   inspect() {
