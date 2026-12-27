@@ -1019,6 +1019,7 @@ export class LuaVM {
     }
     co.status = 'dead';
     co.frames = null;
+    co.yieldFrame = null;
     co.error = err;
     return err === null ? [true] : [false, err];
   }
@@ -1086,6 +1087,7 @@ export class LuaVM {
         co.status = 'dead';
         co.error = e.message;
         co.frames = null;
+        co.yieldFrame = null;
         return [false, e.message];
       }
       throw e;

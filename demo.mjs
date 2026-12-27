@@ -492,3 +492,19 @@ const s30 = createVM(`
 s30.run();
 console.log(`reachable value : key kept = ${s30.results[0]}`);
 console.log(`key<->value cycle: entries left = ${s30.results[1]}`);
+
+rule('slice #31 — weak tables across coroutine frames (PUC Lua 5.4.4)');
+const s31 = createVM(`
+  local wv = setmetatable({}, { __mode = "v" })
+  local co = coroutine.create(function()
+    local x = {}
+    wv[1] = x
+    coroutine.yield()
+  end)
+  coroutine.resume(co)
+  coroutine.close(co)
+  collectgarbage("collect")
+  return tostring(wv[1])
+`);
+s31.run();
+console.log(`closed coroutine: weak value = ${s31.results[0]}`);

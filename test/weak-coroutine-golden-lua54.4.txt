@@ -1,0 +1,5 @@
+W	1	cw:cleared-in-suspended	OK	s:table: 0xaaaafcaf9070
+W	2	cw:kept-while-coroutine-alive	OK	s:true|true|true
+W	3	cw:weak-key-in-coroutine	OK	1
+W	4	cw:weak-table-owned-by-coroutine	OK	s:true|table: 0xaaaafcafb630
+W	5	cw:closed-coroutine-weak	OK	s:nil
