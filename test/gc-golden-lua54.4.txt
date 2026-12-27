@@ -1,0 +1,15 @@
+G	1	cg:collect	OK	0
+G	2	cg:count-type	OK	s:number
+G	3	cg:isrunning	OK	s:true
+G	4	cg:stop-start	OK	s:false|true
+G	5	cg:step-type	OK	s:boolean
+G	6	cg:step-zero	OK	s:false
+G	7	cg:incremental	OK	s:generational
+G	8	cg:generational	OK	s:incremental
+G	9	cg:default-arg	OK	0
+G	10	cg:bad-opt	ERR	bad argument #1 to 'collectgarbage' (invalid option 'nope')
+G	11	gc:runs-on-collect	OK	s:true
+G	12	gc:order	OK	s:b,a
+G	13	gc:once	OK	1
+G	14	gc:resurrect	OK	s:true
+G	15	gc:arg	OK	s:table

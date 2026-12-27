@@ -43,6 +43,8 @@ export class LuaVM {
     this.stdinPos = 0;                  // cursor into this.stdin
     this.breakpoints = new Set();       // source lines where step() reports a hit
     this.watchedGlobals = new Map();    // name -> last seen value
+    this.finalizables = new Set();      // tables whose metatable has __gc
+    this.gcRunning = true;              // collectgarbage("stop"/"restart")
     this.traceLimit = 0;                // 0 = off
     this.traceBuf = [];                 // ring buffer of recent step records
     installBuiltins(this);
@@ -691,6 +693,53 @@ export class LuaVM {
     return formatValue(v);
   }
 
+  // Deterministic mark/sweep used by collectgarbage("collect").
+  gcCollect() {
+    const marked = new Set();
+    const mark = (v) => {
+      if (v === null || v === undefined) return;
+      if (typeof v !== 'object') return;
+      if (marked.has(v)) return;
+      marked.add(v);
+      if (v instanceof LuaTable) {
+        if (v.metatable) mark(v.metatable);
+        for (const [k, val] of v.entries) { mark(k); mark(val); }
+      } else if (v instanceof LuaClosure) {
+        for (const cell of v.upvalues || []) { if (cell) mark(cell.value); }
+        if (v.proto && v.proto.upvalues) for (const u of v.proto.upvalues) if (u && u.value !== undefined) mark(u.value);
+      } else if (v instanceof LuaThread) {
+        if (v.frames) for (const fr of v.frames) { if (fr.regs) for (const c of fr.regs) if (c) mark(c.value); }
+        if (v.fn) mark(v.fn);
+        if (v.yieldFrame) { for (const c of (v.yieldFrame.regs || [])) if (c) mark(c.value); }
+      } else if (v instanceof LuaNative) {
+        if (v.upvalues) for (const c of v.upvalues) if (c) mark(c.value);
+      }
+    };
+    mark(this.globals);
+    for (const fr of this.frames) {
+      if (fr.closure) mark(fr.closure);
+      const names = fr.proto && fr.proto.slotNames ? fr.proto.slotNames : [];
+      for (let i = 0; i < (fr.regs || []).length; i += 1) {
+        if (names[i] !== undefined && names[i] !== null) mark(fr.regs[i].value);
+      }
+      for (const v of fr.stack || []) mark(v);
+      for (const e of fr.tbc || []) if (e && e.cell) mark(e.cell.value);
+      for (const v of fr.varargs || []) mark(v);
+    }
+    for (const co of this.activeThreads) mark(co);
+    const dead = [];
+    for (const t of this.finalizables) {
+      if (!marked.has(t)) dead.push(t);
+    }
+    for (const t of dead.reverse()) {
+      this.finalizables.delete(t);
+      const h = t.metatable && t.metatable.entries.get('__gc');
+      if (h instanceof LuaClosure || h instanceof LuaNative) {
+        try { this.callSync(h, [t]); } catch (_) { /* propagate? PUC warns; keep running */ }
+      }
+    }
+  }
+
   closeUpToFrame(frame, errMsg) {
     let err = errMsg;
     if (!frame || !frame.tbc) return err;
@@ -1076,6 +1125,9 @@ function installBuiltins(vm) {
     const mt = args[1] === undefined ? null : args[1];
     if (mt !== null && !(mt instanceof LuaTable)) throw new LuaRuntimeError('bad argument #2 to setmetatable (nil or table expected)');
     t.metatable = mt;
+    if (mt && (mt.entries.get('__gc') instanceof LuaClosure || mt.entries.get('__gc') instanceof LuaNative)) {
+      self.finalizables.add(t);
+    }
     return t;
   });
   set('getmetatable', (self, args) => {

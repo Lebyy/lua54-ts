@@ -443,3 +443,17 @@ const s27 = createVM(`
 `);
 s27.run();
 console.log(`resume / close  : ${s27.results[0]} -> close=${s27.results[1]}, log=${s27.results[2]}, status=${s27.results[3]}`);
+
+rule('slice #28 — collectgarbage and __gc finalizers (PUC Lua 5.4.4)');
+const s28 = createVM(`
+  local log = {}
+  do
+    setmetatable({}, { __gc = function() log[#log+1] = "a" end })
+    setmetatable({}, { __gc = function() log[#log+1] = "b" end })
+  end
+  collectgarbage("collect")
+  return table.concat(log, ","), tostring(collectgarbage("isrunning")), type(collectgarbage("count"))
+`);
+s28.run();
+console.log(`__gc order      : ${s28.results[0]}`);
+console.log(`gc state        : isrunning=${s28.results[1]}, count=${s28.results[2]}`);

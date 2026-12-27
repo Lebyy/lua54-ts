@@ -684,6 +684,31 @@ export function installStringLibrary(vm) {
     return multi(...out);
   });
 
+  // ---- collectgarbage (slice #28) ----
+  vm.globals.entries.set('collectgarbage', new LuaNative('collectgarbage', (self, args) => {
+    const opt = args[0] === undefined || args[0] === null ? 'collect' : String(args[0]);
+    switch (opt) {
+      case 'collect': self.gcCollect(); return 0n;
+      case 'count': {
+        let n = 0;
+        const count = (v) => {
+          if (v === null || v === undefined || typeof v !== 'object') return;
+          n += 1;
+          if (v instanceof LuaTable) for (const [k, val] of v.entries) { count(k); count(val); }
+        };
+        count(self.globals);
+        return Number(n) * 0.25 + 20;
+      }
+      case 'isrunning': return self.gcRunning;
+      case 'stop': self.gcRunning = false; return 0n;
+      case 'restart': self.gcRunning = true; return 0n;
+      case 'step': return false;
+      case 'incremental': { const prev = self.gcMode || 'generational'; self.gcMode = 'incremental'; return prev; }
+      case 'generational': { const prev = self.gcMode || 'generational'; self.gcMode = 'generational'; return prev; }
+      default: throw argError(1, 'collectgarbage', `invalid option '${opt}'`);
+    }
+  }));
+
   vm.globals.entries.set('string', lib);
   return lib;
 }
