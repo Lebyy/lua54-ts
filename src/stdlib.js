@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { LuaTable, LuaClosure, LuaNative, LuaRuntimeError, LuaThread, multi, luaType } from './values.js';
+import { LuaTable, LuaClosure, LuaNative, LuaRuntimeError, LuaThread, Multi, multi, luaType } from './values.js';
 import * as pat from './pattern.js';
 
 /* ------------------------------------------------------------ helpers */
@@ -683,6 +683,32 @@ export function installStringLibrary(vm) {
     out.push(BigInt(pos + 1));
     return multi(...out);
   });
+
+  // ---- loadfile / dofile (slice #36) ----
+  const loadFileChunk = (self, path, mode, env) => {
+    let src;
+    try { src = fs.readFileSync(path, 'utf8'); }
+    catch (e) {
+      return [null, `cannot open ${path}: ${e.code === 'ENOENT' ? 'No such file or directory' : e.message}`];
+    }
+    return self.loadChunk(src, `@${path}`, mode, env);
+  };
+  vm.globals.entries.set('loadfile', new LuaNative('loadfile', (self, args) => {
+    const path = args[0] === undefined || args[0] === null ? null : String(args[0]);
+    if (path === null) throw argError(1, 'loadfile', 'string expected, got nil');
+    const [fn, err] = loadFileChunk(self, path, args[1], args[2] === undefined ? null : args[2]);
+    if (err !== null) return multi(null, err);
+    return fn;
+  }));
+  vm.globals.entries.set('dofile', new LuaNative('dofile', (self, args) => {
+    const path = args[0] === undefined || args[0] === null ? null : String(args[0]);
+    if (path === null) throw argError(1, 'dofile', 'string expected, got nil');
+    const [fn, err] = loadFileChunk(self, path, null, null);
+    if (err !== null) throw new LuaRuntimeError(err);
+    const out = fn.fn(self, []);
+    if (out instanceof Multi) return out;
+    return multi(out);
+  }));
 
   // ---- load (slice #35) ----
   vm.globals.entries.set('load', new LuaNative('load', (self, args) => {

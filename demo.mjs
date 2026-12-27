@@ -570,3 +570,20 @@ s35.run();
 console.log(`load mul        : ${s35.results[0]}`);
 console.log(`load syntax err : ${s35.results[1]}, ${s35.results[2]}`);
 console.log(`load env        : ${s35.results[3]}`);
+
+rule('slice #36 — loadfile / dofile read real files (PUC Lua 5.4.4)');
+const fsmod = await import('node:fs');
+const osmod = await import('node:os');
+const pathmod = await import('node:path');
+const tmpDir = fsmod.mkdtempSync(pathmod.join(osmod.tmpdir(), 'lua54-demo-'));
+const demoFile = pathmod.join(tmpDir, 'chunk.lua');
+fsmod.writeFileSync(demoFile, 'local a, b = ... return a * b\n');
+const s36 = createVM(`
+  local f, err = loadfile(${JSON.stringify(demoFile)})
+  local ok, err2 = pcall(dofile, ${JSON.stringify(demoFile)})
+  return tostring(f(6, 7)), tostring(ok), tostring(err2)
+`);
+s36.run();
+console.log(`loadfile mul    : ${s36.results[0]}`);
+console.log(`dofile no args : ok=${s36.results[1]} (${s36.results[2]})`);
+fsmod.rmSync(tmpDir, { recursive: true, force: true });
