@@ -1,0 +1,12 @@
+O	1	close:suspended-tbc	OK	s:true:paused|true|closed|dead
+O	2	close:dead-normal	OK	s:true|nil|dead
+O	3	close:dead-error	OK	s:false|boom|dead
+O	4	close:suspended-no-tbc	OK	s:true|nil
+O	5	close:close-raises	OK	s:false|closefail|dead
+O	6	close:order-two	OK	s:b,a
+O	7	close:running-error	OK	s:false|cannot close a running coroutine
+O	8	close:self-dead	OK	s:false|/gen.lua:69: bad argument #1 to 'close' (thread expected, got nil)|nil
+O	9	close:main-thread	ERR	cannot close a running coroutine
+O	10	close:twice	OK	s:true|true
+O	11	close:arg-tbc-err	OK	s:nil
+O	12	close:yield-in-close	OK	s:false|attempt to yield across a C-call boundary

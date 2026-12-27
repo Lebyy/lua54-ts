@@ -882,6 +882,47 @@ export class LuaVM {
   /* --------------------------------------------------------- coroutines */
 
   /** Start or continue `co`; returns [true, ...values] or [false, err]. */
+  closeThread(co) {
+    if (co.status === 'running' || co.status === 'normal') throw new LuaRuntimeError('cannot close a running coroutine');
+    if (co.status === 'dead') {
+      if (co.error !== undefined && co.error !== null) return [false, String(co.error).replace(/ \(line \d+\)$/, '')];
+      return [true];
+    }
+    // suspended: run pending __close in reverse order over its frames
+    let err = co.error !== undefined ? co.error : null;
+    const saved = { frames: this.frames, active: this.activeThreads, done: this.done, results: this.results, result: this.result };
+    const frames = co.frames || [];
+    try {
+      this.frames = frames;
+      for (let fi = frames.length - 1; fi >= 0; fi -= 1) {
+        const fr = frames[fi];
+        if (!fr || !fr.tbc) continue;
+        while (fr.tbc.length) {
+          const e = fr.tbc.pop();
+          const v = e.cell ? e.cell.value : null;
+          if (v !== null && v !== undefined && v !== false) {
+            const h = this.getMeta(v, '__close');
+            if (h) {
+              try { this.callSync(h, [v, err]); } catch (ce) {
+                if (ce instanceof LuaRuntimeError) err = String(ce.message).replace(/ \(line \d+\)$/, '');
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      this.frames = saved.frames;
+      this.activeThreads = saved.active;
+      this.done = saved.done;
+      this.results = saved.results;
+      this.result = saved.result;
+    }
+    co.status = 'dead';
+    co.frames = null;
+    co.error = err;
+    return err === null ? [true] : [false, err];
+  }
+
   resumeThread(co, args) {
     if (co.status === 'dead') return [false, 'cannot resume dead coroutine'];
     if (co.status === 'running') return [false, 'cannot resume non-suspended coroutine'];
@@ -943,6 +984,7 @@ export class LuaVM {
     } catch (e) {
       if (e instanceof LuaRuntimeError) {
         co.status = 'dead';
+        co.error = e.message;
         co.frames = null;
         return [false, e.message];
       }

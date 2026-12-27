@@ -1068,6 +1068,15 @@ export function installCoroutineLibrary(vm) {
     });
   });
 
+  def('close', (self, args) => {
+    const co = args[0];
+    if (co === null || co === undefined) throw new LuaRuntimeError('cannot close a running coroutine');
+    if (!(co instanceof LuaThread)) throw argError(1, 'close', 'thread expected');
+    const out = self.closeThread(co);
+    if (out[0]) return multi(true);
+    return multi(false, out[1]);
+  });
+
   def('isyieldable', (self) => self.coroutineDepth > 0);
   def('running', (self) => {
     if (self.activeThreads.length === 0) return multi(null, true);
