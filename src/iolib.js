@@ -4,7 +4,8 @@
 // temp file and delete it). debug.traceback/getinfo read the VM's frame list.
 
 import fs from 'node:fs';
-import { LuaTable, LuaClosure, LuaNative, LuaThread, LuaRuntimeError, multi, luaType } from './values.js';
+import { spawnSync } from 'node:child_process';
+import { LuaTable, LuaFile, LuaClosure, LuaNative, LuaThread, LuaRuntimeError, multi, luaType } from './values.js';
 
 function argError(n, name, message) {
   return new LuaRuntimeError(`bad argument #${n} to '${name}' (${message})`);
@@ -86,7 +87,7 @@ function readWith(reader, args, name) {
 /* ---------------------------------------------------------- file object */
 
 function makeFile(vm, handle) {
-  const t = new LuaTable();
+  const t = new LuaFile();
   const methods = new LuaTable();
   const def = (name, fn) => methods.entries.set(name, new LuaNative(name, fn));
 
@@ -102,8 +103,9 @@ function makeFile(vm, handle) {
     return args[0];
   });
   def('close', (self, args) => {
-    if (!handle.closed) { handle.close(); handle.closed = true; }
-    return true;
+    let out = true;
+    if (!handle.closed) { out = handle.close(); handle.closed = true; }
+    return out === undefined ? true : out;
   });
   def('lines', (self, args) => {
     const iter = new LuaNative('lines_iter', () => {
@@ -178,6 +180,42 @@ export function installIoLibrary(vm) {
     } catch (e) {
       return multi(null, e.code ? `${e.code}: ${e.message}` : String(e.message || e));
     }
+  });
+
+  def('popen', (self, args) => {
+    const cmd = args[0] === undefined || args[0] === null ? null : (typeof args[0] === 'string' ? args[0] : null);
+    if (cmd === null) throw argError(1, 'io.popen', 'string expected, got ' + luaType(args[0]));
+    const modeRaw = args[1] === undefined || args[1] === null ? 'r' : args[1];
+    const mode = typeof modeRaw === 'string' ? modeRaw.replace(/^\*/, '') : String(modeRaw);
+    if (!['r', 'w'].includes(mode)) throw argError(2, 'io.popen', 'invalid mode');
+    if (mode === 'r') {
+      const res = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      const handle = {
+        reader: makeReader(res.stdout || ''),
+        write: () => { throw new LuaRuntimeError('file is not writable'); },
+        close: () => {
+          const status = res.status;
+          if (status === 0) return multi(true, 'exit', 0n);
+          return multi(null, 'exit', BigInt(status === null ? 1 : status));
+        },
+        closed: false,
+      };
+      return makeFile(vm, handle);
+    }
+    // write mode: buffer input, run the command on close
+    let buf = '';
+    const handle = {
+      reader: makeReader(''),
+      write: (text) => { buf += text; },
+      close: () => {
+        const res = spawnSync('/bin/sh', ['-c', cmd], { input: buf, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+        const status = res.status;
+        if (status === 0) return multi(true, 'exit', 0n);
+        return multi(null, 'exit', BigInt(status === null ? 1 : status));
+      },
+      closed: false,
+    };
+    return makeFile(vm, handle);
   });
 
   def('lines', (self, args) => {

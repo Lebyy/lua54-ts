@@ -631,4 +631,19 @@ const s39 = createVM(`
 s39.run();
 console.log(`os.execute true : ${s39.results[0]}`);
 console.log(`os.execute exit7: ${s39.results[1]}, ${s39.results[2]}, ${s39.results[3]}; false -> ${s39.results[4]}`);
+
+rule('slice #40 — io.popen reads a command (PUC Lua 5.4.4)');
+const s40 = createVM(`
+  local f = assert(io.popen("echo hello"))
+  local s = f:read("a")
+  local ok, why, code = f:close()
+  local g = assert(io.popen("exit 3"))
+  g:read("a")
+  local ok2, why2, code2 = g:close()
+  return s:gsub("\n$", ""), tostring(ok) .. "|" .. tostring(why) .. "|" .. tostring(code),
+         tostring(ok2) .. "|" .. tostring(why2) .. "|" .. tostring(code2)
+`);
+s40.run();
+console.log(`popen read      : "${s40.results[0]}"`);
+console.log(`close           : ${s40.results[1]} vs ${s40.results[2]}`);
 fsmod.rmSync(s38dir, { recursive: true, force: true });

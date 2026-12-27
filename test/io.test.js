@@ -18,7 +18,7 @@ test('io.write appends to the VM output buffer and returns the file', () => {
   assert.equal(vm.output.join(''), 'ab\nc');
   assert.equal(vm.result, 1n);
   const vm2 = run('local f = io.write("x")\nreturn type(f)');
-  assert.equal(vm2.result, 'table');
+  assert.equal(vm2.result, 'userdata'); // PUC file handles are userdata
   assert.equal(run('io.write(7)').output.join(''), '7'); // numbers are coerced
 });
 

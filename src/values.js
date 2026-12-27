@@ -8,6 +8,10 @@ export class LuaTable {
   }
 }
 
+export class LuaFile extends LuaTable {
+  constructor() { super(); }
+}
+
 export class LuaClosure {
   constructor(proto, upvalues) {
     this.proto = proto;
@@ -57,6 +61,7 @@ export function luaType(v) {
   if (typeof v === 'boolean') return 'boolean';
   if (typeof v === 'bigint' || typeof v === 'number') return 'number';
   if (typeof v === 'string') return 'string';
+  if (v instanceof LuaFile) return 'userdata';
   if (v instanceof LuaTable) return 'table';
   if (v instanceof LuaClosure || v instanceof LuaNative) return 'function';
   if (v instanceof LuaThread) return 'thread';
@@ -100,6 +105,7 @@ export function formatValue(v) {
   if (typeof v === 'boolean') return v ? 'true' : 'false';
   if (typeof v === 'string') return v;
   if (typeof v === 'bigint' || typeof v === 'number') return formatNumber(v);
+  if (v instanceof LuaFile) return 'userdata';
   if (v instanceof LuaTable) return 'table';
   if (v instanceof LuaClosure || v instanceof LuaNative) return 'function';
   return String(v);
