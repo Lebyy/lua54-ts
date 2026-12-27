@@ -640,7 +640,7 @@ const s40 = createVM(`
   local g = assert(io.popen("exit 3"))
   g:read("a")
   local ok2, why2, code2 = g:close()
-  return s:gsub("\n$", ""), tostring(ok) .. "|" .. tostring(why) .. "|" .. tostring(code),
+  return s:gsub("\\n$", ""), tostring(ok) .. "|" .. tostring(why) .. "|" .. tostring(code),
          tostring(ok2) .. "|" .. tostring(why2) .. "|" .. tostring(code2)
 `);
 s40.run();
