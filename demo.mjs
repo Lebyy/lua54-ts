@@ -248,3 +248,13 @@ const s13 = createVM(`
 s13.run();
 console.log(`pack <i4d      : ${s13.results[0]}`);
 console.log(`packsize       : ${s13.results[1]}`);
+
+rule('slice #14 — string.unpack returns the values and the next position');
+const s14 = createVM(`
+  local n, f, nextpos = string.unpack("<i4d", string.pack("<i4d", 305419896, 1.5))
+  local ok, err = pcall(string.unpack, "<i4", "ab")
+  return n, f, nextpos, ok, err
+`);
+s14.run();
+console.log(`unpack <i4d    : ${s14.results[0]}, ${s14.results[1]}, ${s14.results[2]}`);
+console.log(`unpack short   : ok=${s14.results[3]}, ${s14.results[4]}`);
