@@ -925,6 +925,7 @@ export class LuaVM {
         regs: [...f.regs],
         stack: [...f.stack],
         want: f.want,
+        tbc: (f.tbc || []).map((e) => ({ slot: e.slot, cell: e.cell, err: e.err })),
       };
     });
     for (const [k, v] of this.globals.entries) { visit(k); visit(v); }
@@ -956,6 +957,7 @@ export class LuaVM {
       regs: [...f.regs],
       stack: [...f.stack],
       want: f.want,
+      tbc: (f.tbc || []).map((e) => ({ slot: e.slot, cell: e.cell, err: e.err })),
     }));
     this.steps = snap.steps;
     this.done = snap.done;

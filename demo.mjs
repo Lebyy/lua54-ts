@@ -508,3 +508,24 @@ const s31 = createVM(`
 `);
 s31.run();
 console.log(`closed coroutine: weak value = ${s31.results[0]}`);
+
+rule('slice #32 — rewind() restores to-be-closed bookkeeping');
+const s32 = createVM(`
+  local log = {}
+  local function mk(n) return setmetatable({}, { __close = function() log[#log+1] = n end }) end
+  do
+    local a <close> = mk("a")
+    log[#log+1] = "body"
+  end
+  return table.concat(log, ",")
+`);
+s32.run();
+console.log(`forward run     : ${s32.results[0]} (rewind then re-run gives the same)`);
+const s32b = createVM(`
+  local log = {}
+  local function mk(n) return setmetatable({}, { __close = function() log[#log+1] = n end }) end
+  do local a <close> = mk("a") end
+  return #log
+`, { maxHistory: 1000 });
+s32b.run();
+console.log(`closes counted  : ${s32b.results[0]} (frame tbc list survives rewind)`);

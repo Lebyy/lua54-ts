@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-2576_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-2581_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_31-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_32-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -118,7 +118,7 @@ trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 2576 tests (node --test)
+npm test             # 2581 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -175,7 +175,7 @@ vm.disableTrace();        // stops and clears
 
 ## 📋 Scope and limits
 
-**Supported (slice #31 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #32 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -211,7 +211,7 @@ vm.disableTrace();        // stops and clears
 ## 🧨 Tests
 
 ```sh
-npm test          # 2576 tests, node:test, zero dependencies
+npm test          # 2581 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -231,6 +231,7 @@ npm test          # 2576 tests, node:test, zero dependencies
 - `test/format.test.js` — `%d`/`%i` width/zero-pad/sign/precision, `%u`/`%o`/`%x`/`%X` unsigned 64-bit and `#`, `%f` precision/width/alt, `%e`/`%E` two-digit exponent, `%g`/`%G` trimming, `%a`/`%A` hex float, `%c`/`%s`/`%q`, inf/nan, format errors (bad specifier, missing arg, non-integer for `%d`).
 - `test/sort.test.js` — default and comparator sorts, stability with 20 equal-key items, 200-item scrambled and reversed inputs, invalid order function errors, incomparable types, rewind.
 - `test/os.test.js` — `os.remove`/`os.rename` on temp files (created and cleaned in `finally`), error triples for missing files, `os.tmpname` uniqueness, `os.exit` exit codes and that code after it does not run, `os.date` with `!` UTC vs local and `*t`.
+- `test/rewind-tbc.test.js` — 5 regression tests (no PUC oracle: PUC has no rewind) that `rewind()` restores to-be-closed bookkeeping: closing still runs after a rewind, a rewound close fires again on re-run, rewinding mid-scope keeps the tbc entry, and a rewound failed `pcall` does not double-close. Verified fail-before/pass-after against the pre-fix `src/vm.js`.
 - `test/weak-coroutine.test.js` — 5 golden vectors from PUC Lua 5.4.4 for weak tables crossing coroutine frames: a value in a live suspended coroutine is kept, a dead coroutine's weak entry is cleared, weak-key tables inside a coroutine work, and a weak table owned by a coroutine behaves the same.
 - `test/weak-ephemeron.test.js` — 10 golden vectors from PUC Lua 5.4.4 for ephemeron semantics in weak-key tables: a value reachable from a root keeps its key alive, an unreachable key/value pair is cleared (including cycles and two-table chains), and values that are only reachable through the weak table do not pin their keys.
 - `test/weak-golden.test.js` — 12 golden vectors from PUC Lua 5.4.4 for weak tables: `__mode = "v"` clears unreachable values, `__mode = "k"` clears unreachable keys, `"kv"` clears when either side is unreachable; strings/numbers stay; strong tables untouched; `getmetatable(t).__mode` preserved.
