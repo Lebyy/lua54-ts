@@ -339,3 +339,19 @@ const s20 = createVM(`
 s20.run();
 console.log(`chain top.deep : ${s20.results[0]}, missing = ${s20.results[1]}`);
 console.log(`__newindex     : store.x = ${s20.results[2]}, w.x = ${s20.results[3]}, rawget = ${s20.results[4]}`);
+
+rule('slice #21 — debug.getlocal / debug.setlocal on the live frame (PUC Lua 5.4.4)');
+const s21 = createVM(`
+  local function probe()
+    local alpha, beta = "A", "B"
+    local n, v = debug.getlocal(1, 2)
+    debug.setlocal(1, 2, "CHANGED")
+    return tostring(n) .. "=" .. tostring(v), beta
+  end
+  local r1, r2 = probe()
+  local n, v = debug.getlocal(1, -1)
+  return r1, r2, tostring(n) .. "=" .. tostring(v)
+`);
+s21.run();
+console.log(`getlocal/setlocal: ${s21.results[0]} -> ${s21.results[1]}`);
+console.log(`vararg name      : ${s21.results[2]}`);

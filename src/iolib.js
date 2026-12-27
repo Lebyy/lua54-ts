@@ -261,6 +261,9 @@ export function installDebugLibrary(vm) {
       t.entries.set('linedefined', BigInt(info.linedefined));
       t.entries.set('lastlinedefined', BigInt(info.lastlinedefined));
       t.entries.set('func', info.func);
+      t.entries.set('nparams', BigInt(info.frame.proto.params.length));
+      t.entries.set('isvararg', !!info.frame.proto.isVararg);
+      t.entries.set('nups', BigInt(info.frame.closure.upvalues ? info.frame.closure.upvalues.length : 0));
       return t;
     }
     // function argument: info about the function itself, no current line
@@ -277,6 +280,9 @@ export function installDebugLibrary(vm) {
       t.entries.set('linedefined', BigInt(proto.code.length ? proto.code[0].line : 0));
       t.entries.set('lastlinedefined', BigInt(proto.code.length ? proto.code[proto.code.length - 1].line : 0));
       t.entries.set('func', fn);
+      t.entries.set('nparams', BigInt(proto.params.length));
+      t.entries.set('isvararg', !!proto.isVararg);
+      t.entries.set('nups', BigInt(closureUpvalueCount(fn)));
       return t;
     }
     if (fn && fn.fn) {
@@ -286,9 +292,85 @@ export function installDebugLibrary(vm) {
       t.entries.set('name', fn.name || null);
       t.entries.set('currentline', -1n);
       t.entries.set('func', fn);
+      t.entries.set('nparams', 0n);
+      t.entries.set('isvararg', false);
+      t.entries.set('nups', 0n);
       return t;
     }
     throw argError(1, 'getinfo', 'function or level expected');
+  });
+
+  // ---- debug.getlocal / debug.setlocal (slice #21) ----
+  const closureUpvalueCount = (fn) => (fn && fn.proto && Array.isArray(fn.proto.upvalues) ? fn.proto.upvalues.length : 0);
+  const localSlots = (frame) => {
+    const out = [];
+    const names = frame.proto.slotNames || [];
+    for (let i = 0; i < names.length; i += 1) {
+      if (names[i] !== undefined && names[i] !== null) out.push({ slot: i, name: names[i] });
+    }
+    return out;
+  };
+  const frameAtLevel = (level, fname) => {
+    const lvl = Number(level);
+    if (lvl < 0) throw argError(1, fname, 'level out of range');
+    if (lvl === 0) return null; // C function itself: handled by callers
+    const idx = vm.frames.length - lvl;
+    if (idx < 0 || idx >= vm.frames.length) throw argError(1, fname, 'level out of range');
+    return vm.frames[idx];
+  };
+  const getLocalAt = (frame, index, fname) => {
+    const n = Number(index);
+    if (n === 0) return multi(null, null);
+    if (n < 0) {
+      const va = frame.varargs || [];
+      const i = -n - 1;
+      if (i < 0 || i >= va.length) return multi(null);
+      return multi('(vararg)', va[i]);
+    }
+    const slots = localSlots(frame);
+    if (n > slots.length) return multi(null);
+    const { slot, name } = slots[n - 1];
+    return multi(name, frame.regs[slot] ? frame.regs[slot].value : null);
+  };
+
+  def('getlocal', (self, args) => {
+    const target = args[0];
+    const index = args[1];
+    if (typeof target === 'bigint' || typeof target === 'number') {
+      const lvl = Number(target);
+      if (lvl === 0) {
+        // PUC reports a C temporary for the native function's own frame
+        return Number(index) === 1 ? multi('(C temporary)', true) : multi(null);
+      }
+      const frame = frameAtLevel(target, 'getlocal');
+      return getLocalAt(frame, index, 'getlocal');
+    }
+    if (target && target.proto) {
+      const n = Number(index);
+      const params = target.proto.params || [];
+      if (n >= 1 && n <= params.length) return multi(params[n - 1], null);
+      const names = target.proto.slotNames || [];
+      const slots = [];
+      for (let i = 0; i < names.length; i += 1) if (names[i] !== undefined && names[i] !== null) slots.push(names[i]);
+      if (n > 0 && n <= slots.length) return multi(slots[n - 1], null);
+      return multi(null);
+    }
+    throw argError(1, 'getlocal', 'function or level expected');
+  });
+
+  def('setlocal', (self, args) => {
+    const lvl = Number(args[0]);
+    const index = Number(args[1]);
+    const value = args[2] === undefined ? null : args[2];
+    if (lvl === 0) return null;
+    const frame = frameAtLevel(args[0], 'setlocal');
+    const n = index;
+    if (n <= 0) return null;
+    const slots = localSlots(frame);
+    if (n > slots.length) return null;
+    const { slot, name } = slots[n - 1];
+    frame.regs[slot].value = value;
+    return name;
   });
 
   vm.globals.entries.set('debug', lib);

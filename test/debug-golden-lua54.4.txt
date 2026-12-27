@@ -1,0 +1,23 @@
+D	1	get:1-1	OK	s:a=A
+D	2	get:1-2	OK	s:b=B
+D	3	get:1-3	OK	s:c=C
+D	4	get:1-4-oor	OK	s:nil
+D	5	get:1-0	OK	s:nil
+D	6	get:1-neg1	OK	s:(vararg)=x
+D	7	get:1-neg2	OK	s:(vararg)=y
+D	8	get:1-neg3-oor	OK	s:nil
+D	9	get:2	OK	s:outer=OUT
+D	10	get:2-named	OK	s:OUT
+D	11	get:fn	OK	s:x=nil
+D	12	get:fn-2	OK	s:y=nil
+D	13	get:fn-oor	OK	s:nil
+D	14	set:1	OK	s:a:NEW
+D	15	set:2	OK	s:b:99
+D	16	set:oor	OK	s:nil
+D	17	set:caller	OK	s:done:CHANGED
+D	18	set:nil	OK	s:nil
+D	19	err:level-oor	ERR	bad argument #1 to 'getlocal' (level out of range)
+D	20	err:level-0	OK	s:(C temporary)
+D	21	info:nparams	OK	s:2:true
+D	22	info:nups	OK	s:1:0
+D	23	info:level-nups	OK	s:1
