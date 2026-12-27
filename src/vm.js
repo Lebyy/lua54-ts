@@ -459,6 +459,70 @@ export class LuaVM {
     throw new LuaRuntimeError(`attempt to call a ${this.typeName(fn)} value`);
   }
 
+  // ---- load (slice #35) ----
+  loadChunk(chunk, chunkname, mode, env) {
+    if (mode !== null && mode !== undefined) {
+      const m = String(mode);
+      if (!m.includes('t') && !m.includes('b')) return [null, 'invalid mode'];
+      if (!m.includes('t')) return [null, `attempt to load a text chunk (mode is '${m}')`];
+    }
+    let name;
+    let shortSrc;
+    if (chunkname !== null && chunkname !== undefined) {
+      const cn = String(chunkname);
+      if (cn.startsWith('=')) { name = cn.slice(1); shortSrc = name; }
+      else if (cn.startsWith('@')) { name = cn.slice(1); shortSrc = name; }
+      else { name = cn; shortSrc = `[string "${cn}"]`; }
+    } else {
+      name = String(chunk);
+      shortSrc = `[string "${String(chunk)}"]`;
+    }
+    let proto;
+    try {
+      proto = compile(String(chunk), { chunkName: name });
+    } catch (e) {
+      let msg = String(e.message || e);
+      const lm = msg.match(/ \(line (\d+)\)$/);
+      const line = lm ? lm[1] : '1';
+      if (lm) msg = msg.slice(0, lm.index);
+      return [null, `${shortSrc}:${line}: ${msg}`];
+    }
+    const closure = new LuaClosure(proto, []);
+    const run = (vm2, args) => {
+      let saved = null;
+      if (env instanceof LuaTable) { saved = vm2.globals; vm2.globals = env; }
+      try {
+        // call with want = -1 so every returned value is preserved
+        const base = vm2.frames.length;
+        const caller = vm2.frames[base - 1];
+        const mark = caller.stack.length;
+        const frame = vm2.makeFrame(closure, args);
+        frame.want = -1;
+        vm2.frames.push(frame);
+        while (vm2.frames.length > base && !vm2.done) vm2.step();
+        if (vm2.frames.length > base) vm2.frames.length = base;
+        const pushed = caller.stack.splice(mark);
+        const results = [];
+        for (const v of pushed) if (!(v instanceof MultiMarker)) results.push(v === undefined ? null : v);
+        return multi(...results);
+      } catch (e) {
+        if (e instanceof LuaRuntimeError) {
+          let msg = String(e.message);
+          const lm = msg.match(/ \(line (\d+)\)$/);
+          const line = lm ? lm[1] : '1';
+          if (lm) msg = msg.slice(0, lm.index);
+          throw new LuaRuntimeError(`${shortSrc}:${line}: ${msg}`);
+        }
+        throw e;
+      } finally {
+        if (saved) vm2.globals = saved;
+      }
+    };
+    const wrapper = new LuaNative('load', (vm2, args) => run(vm2, args));
+    wrapper.loadedClosure = closure;
+    return [wrapper, null];
+  }
+
   fireHook(event, line) {
     if (!this.hookFn || this.inHook) return;
     this.inHook = true;

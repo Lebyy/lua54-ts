@@ -8,9 +8,9 @@ A small **Lua 5.4 subset** in plain Node.js: lexer → parser → bytecode → s
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-2610_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-2624_passing-22D3A6?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_34-FBBF24?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_35-FBBF24?style=for-the-badge)](#-scope-and-limits)
 
 [**Demo**](#-the-one-command-demo) · [**API**](#-api) · [**How it works**](#-how-it-works) · [**Limits**](#-scope-and-limits)
 
@@ -118,7 +118,7 @@ trace tail     : GETLOCAL GETLOCAL LT JMPTRUE GETGLOBAL RET (bounded to 6)
 Requires **Node.js 20+**. No install step — zero dependencies.
 
 ```sh
-npm test             # 2610 tests (node --test)
+npm test             # 2624 tests (node --test)
 npm run demo         # the rewind demo above
 node bin/lua54-ts.js script.lua [--trace]   # run a file (optionally opcode-trace it)
 ```
@@ -175,7 +175,7 @@ vm.disableTrace();        // stops and clears
 
 ## 📋 Scope and limits
 
-**Supported (slice #34 subset, Lua 5.4 semantics on the tested cases):**
+**Supported (slice #35 subset, Lua 5.4 semantics on the tested cases):**
 
 - Values: `nil`, booleans, **integers** (64-bit two's-complement wrap) and **floats** (distinct types, like Lua 5.4), strings (byte length), tables, closures, builtins.
 - Operators: `+ - * / // % ^`, unary `-`, comparisons (`== ~= < <= > >=`), `and`/`or` short-circuit returning operands, `not`, `..`, `#`, bitwise `& | ~ << >>`.
@@ -186,6 +186,7 @@ vm.disableTrace();        // stops and clears
 - `math` library: `abs`, `floor`, `ceil`, `max`, `min`, `sqrt`, `fmod`, `modf`, `tointeger`, `type`, `randomseed`, `random` (PUC 5.4 xoshiro256**, byte-identical seeded sequences), `pi`, `huge`, `maxinteger`, `mininteger`.
 - **Coroutines**: `coroutine.create`, `resume`, `yield` (values both ways, multiple values), `status` (`suspended`/`running`/`normal`/`dead`), `close` (runs pending to-be-closed values), `wrap`, `running`, `isyieldable`; errors inside a coroutine propagate through `resume` and kill it; `type(co) == "thread"`; coroutines nest and can yield from recursive calls.
 - **`goto` / labels**: `goto name`, `::name::`, forward and backward jumps, jumps across nested blocks and out of loops, `goto continue` inside numeric and generic `for` loops; compile-time checks for a missing label, a duplicate label, and "jumps into the scope of local 'x'".
+- **`load`**: `load(chunk, chunkname, mode, env)` for string chunks — compiles with the in-VM compiler, returns a function, or `nil, message` for syntax errors; `env` replaces the globals table for that chunk's execution. `loadfile`, `dofile` and `require` are not implemented.
 - **`utf8` library** (positions are UTF-8 **byte** offsets): `utf8.len` (returns `nil, pos` on an invalid byte), `utf8.char`, `utf8.codepoint`, `utf8.codes`, `utf8.offset`, `utf8.charpattern`; `\u{XXXX}` escapes in strings.
 - **`os` subset**: `os.time` (no args or a date table), `os.clock`, `os.date` (`%Y %y %m %d %H %M %S %j %a %b %p %%`, `*t` table, `!` prefix for UTC), `os.getenv`, `os.difftime`, `os.remove`, `os.rename`, `os.tmpname`, `os.exit` (sets `vm.exitCode`/`vm.exited` instead of exiting the host).
 - **`io` subset**: `io.write` (to the VM's output buffer), `io.read` from a provided stdin buffer (`createVM(src, { stdin })`; `"l"`, `"L"`, `"a"`, `"n"`, or a byte count), `io.open` + `:read`/`:write`/`:close`/`:lines`/`:flush` on real files, `io.lines(path)`, `io.stdout`; a failed `io.open` returns `nil, message`.
@@ -211,7 +212,7 @@ vm.disableTrace();        // stops and clears
 ## 🧨 Tests
 
 ```sh
-npm test          # 2610 tests, node:test, zero dependencies
+npm test          # 2624 tests, node:test, zero dependencies
 ```
 
 - `test/lexer.test.js` — numbers (int/float/hex/hex-float/overflow), escapes, long strings, comments, line numbers, malformed inputs.
@@ -231,6 +232,7 @@ npm test          # 2610 tests, node:test, zero dependencies
 - `test/format.test.js` — `%d`/`%i` width/zero-pad/sign/precision, `%u`/`%o`/`%x`/`%X` unsigned 64-bit and `#`, `%f` precision/width/alt, `%e`/`%E` two-digit exponent, `%g`/`%G` trimming, `%a`/`%A` hex float, `%c`/`%s`/`%q`, inf/nan, format errors (bad specifier, missing arg, non-integer for `%d`).
 - `test/sort.test.js` — default and comparator sorts, stability with 20 equal-key items, 200-item scrambled and reversed inputs, invalid order function errors, incomparable types, rewind.
 - `test/os.test.js` — `os.remove`/`os.rename` on temp files (created and cleaned in `finally`), error triples for missing files, `os.tmpname` uniqueness, `os.exit` exit codes and that code after it does not run, `os.date` with `!` UTC vs local and `*t`.
+- `test/load.test.js` — 14 golden vectors from PUC Lua 5.4.4 for `load(chunk, chunkname, mode, env)`: compiles and returns a function, varargs/multi-returns, syntax errors returned as `nil, message` with PUC's chunk-name shape (`[string "..."]`, `=name`, plain name), runtime error prefix with the chunk name, `mode` `"t"`/`"b"`/`"bt"` (binary-only text gives "attempt to load a text chunk (mode is 'b')"), and `env` as the chunk's globals table.
 - `test/debug-hook.test.js` — 11 golden vectors from PUC Lua 5.4.4 for `debug.sethook`/`debug.gethook`: `"c"` call, `"r"` return, `"l"` line and count hooks, hook arguments (event name, line), `gethook` returning the function/mask/count, clearing with `debug.sethook()`, and hooks disabled while a hook is running.
 - `test/debug-local.test.js` — 18 golden vectors from PUC Lua 5.4.4 for `debug.getlocal`/`setlocal` edge cases: main chunk locals, nested levels, varargs by negative index (read and write), out-of-range level/index, `<const>` and to-be-closed slots (setlocal allowed, value unchanged), closed/suspended coroutine targets, and the function-argument form.
 - `test/rewind-tbc.test.js` — 5 regression tests (no PUC oracle: PUC has no rewind) that `rewind()` restores to-be-closed bookkeeping: closing still runs after a rewind, a rewound close fires again on re-run, rewinding mid-scope keeps the tbc entry, and a rewound failed `pcall` does not double-close. Verified fail-before/pass-after against the pre-fix `src/vm.js`.

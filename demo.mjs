@@ -558,3 +558,15 @@ const s34 = createVM(`
 s34.run();
 console.log(`hook events     : ${s34.results[0]}`);
 console.log(`hook mask       : ${s34.results[1]}, count=${s34.results[2]}`);
+
+rule('slice #35 — load() compiles chunks at runtime (PUC Lua 5.4.4)');
+const s35 = createVM(`
+  local f = load("local a, b = ... return a * b", "=mult")
+  local bad, err = load("return 1 +", "=bad")
+  local g = load("return x", "chunk", "t", { x = 42 })
+  return tostring(f(6, 7)), tostring(bad), err, tostring(g())
+`);
+s35.run();
+console.log(`load mul        : ${s35.results[0]}`);
+console.log(`load syntax err : ${s35.results[1]}, ${s35.results[2]}`);
+console.log(`load env        : ${s35.results[3]}`);

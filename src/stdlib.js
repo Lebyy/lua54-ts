@@ -684,6 +684,18 @@ export function installStringLibrary(vm) {
     return multi(...out);
   });
 
+  // ---- load (slice #35) ----
+  vm.globals.entries.set('load', new LuaNative('load', (self, args) => {
+    const chunk = args[0];
+    if (typeof chunk !== 'string') throw argError(1, 'load', 'string expected, got ' + luaType(chunk));
+    const chunkname = args[1];
+    const mode = args[2];
+    const env = args[3] === undefined ? null : args[3];
+    const [fn, err] = self.loadChunk(chunk, chunkname, mode, env);
+    if (err !== null) return multi(null, err);
+    return fn;
+  }));
+
   // ---- collectgarbage (slice #28) ----
   vm.globals.entries.set('collectgarbage', new LuaNative('collectgarbage', (self, args) => {
     const opt = args[0] === undefined || args[0] === null ? 'collect' : String(args[0]);
