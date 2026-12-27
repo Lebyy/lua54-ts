@@ -1,0 +1,185 @@
+P	1	"b"	0	00
+S	2	"b"	1
+P	3	"b"	1	01
+S	4	"b"	1
+P	5	"b"	127	7f
+S	6	"b"	1
+P	7	"b"	-128	80
+S	8	"b"	1
+P	9	"b"	-1	ff
+S	10	"b"	1
+P	11	"B"	0	00
+S	12	"B"	1
+P	13	"B"	255	ff
+S	14	"B"	1
+P	15	"h"	4660	3412
+S	16	"h"	2
+P	17	"h"	-2	feff
+S	18	"h"	2
+P	19	"H"	65535	ffff
+S	20	"H"	2
+P	21	"l"	305419896	7856341200000000
+S	22	"l"	8
+P	23	"l"	-1	ffffffffffffffff
+S	24	"l"	8
+P	25	"L"	1311768467463790320	f0debc9a78563412
+S	26	"L"	8
+P	27	"j"	-9223372036854775808	0000000000000080
+S	28	"j"	8
+P	29	"j"	9223372036854775807	ffffffffffffff7f
+S	30	"j"	8
+P	31	"J"	-1	ffffffffffffffff
+S	32	"J"	8
+P	33	"i1"	-5	fb
+S	34	"i1"	1
+P	35	"i2"	-300	d4fe
+S	36	"i2"	2
+P	37	"i3"	-70000	90eefe
+S	38	"i3"	3
+P	39	"i4"	-70000	90eefeff
+S	40	"i4"	4
+P	41	"i8"	-1	ffffffffffffffff
+S	42	"i8"	8
+P	43	"i16"	-2	feffffffffffffffffffffffffffffff
+S	44	"i16"	16
+P	45	"I1"	200	c8
+S	46	"I1"	1
+P	47	"I2"	60000	60ea
+S	48	"I2"	2
+P	49	"I4"	4000000000	00286bee
+S	50	"I4"	4
+P	51	"I8"	-1	ffffffffffffffff
+S	52	"I8"	8
+P	53	"I16"	2	02000000000000000000000000000000
+S	54	"I16"	16
+P	55	"T"	0	0000000000000000
+S	56	"T"	8
+P	57	"T"	305419896	7856341200000000
+S	58	"T"	8
+P	59	"f"	1.5	0000c03f
+S	60	"f"	4
+P	61	"f"	-0.5	000000bf
+S	62	"f"	4
+P	63	"d"	1.5	000000000000f83f
+S	64	"d"	8
+P	65	"d"	0.1	9a9999999999b93f
+S	66	"d"	8
+P	67	"n"	3.25	0000000000000a40
+S	68	"n"	8
+P	69	"<f"	1.5	0000c03f
+S	70	"<f"	4
+P	71	">f"	1.5	3fc00000
+S	72	">f"	4
+P	73	"<d"	1.5	000000000000f83f
+S	74	"<d"	8
+P	75	">d"	1.5	3ff8000000000000
+S	76	">d"	8
+P	77	"=d"	1.5	000000000000f83f
+S	78	"=d"	8
+P	79	"<i2"	4660	3412
+S	80	"<i2"	2
+P	81	">i2"	4660	1234
+S	82	">i2"	2
+P	83	"=i2"	4660	3412
+S	84	"=i2"	2
+P	85	"<i4"	16909060	04030201
+S	86	"<i4"	4
+P	87	">i4"	16909060	01020304
+S	88	">i4"	4
+P	89	"s1"	"hi"	026869
+S	90	"s1"	ERR
+SMSG	bad argument #1 to 'string.packsize' (variable-length format)
+P	92	"s4"	"hello"	0500000068656c6c6f
+S	93	"s4"	ERR
+SMSG	bad argument #1 to 'string.packsize' (variable-length format)
+P	95	"s8"	"world"	0500000000000000776f726c64
+S	96	"s8"	ERR
+SMSG	bad argument #1 to 'string.packsize' (variable-length format)
+P	98	"s"	"abc"	0300000000000000616263
+S	99	"s"	ERR
+SMSG	bad argument #1 to 'string.packsize' (variable-length format)
+P	101	"s16"	""	00000000000000000000000000000000
+S	102	"s16"	ERR
+SMSG	bad argument #1 to 'string.packsize' (variable-length format)
+P	104	"c3"	"ab"	616200
+S	105	"c3"	3
+P	106	"c5"	"abc"	6162630000
+S	107	"c5"	5
+P	108	"c0"	""	
+S	109	"c0"	0
+P	110	"z"	"hello"	68656c6c6f00
+S	111	"z"	ERR
+SMSG	bad argument #1 to 'string.packsize' (variable-length format)
+P	113	"z"	""	00
+S	114	"z"	ERR
+SMSG	bad argument #1 to 'string.packsize' (variable-length format)
+P	116	"x"		00
+S	117	"x"	1
+P	118	"xx"		0000
+S	119	"xx"	2
+P	120	"bxb"	1,2	010002
+S	121	"bxb"	3
+P	122	"bXi4b"	1,2	0102
+S	123	"bXi4b"	2
+P	124	"!4i4i4"	1,2	0100000002000000
+S	125	"!4i4i4"	8
+P	126	"!8i4i4"	1,2	0100000002000000
+S	127	"!8i4i4"	8
+P	128	"!1i4i4"	1,2	0100000002000000
+S	129	"!1i4i4"	8
+P	130	"i4i4"	1,2	0100000002000000
+S	131	"i4i4"	8
+P	132	"!8<i4Xi8"	1,2	0100000000000000
+S	133	"!8<i4Xi8"	8
+P	134	"!8<bXd"	1,2.5	0100000000000000
+S	135	"!8<bXd"	8
+P	136	"!4<bXi4b"	1,2	0100000002
+S	137	"!4<bXi4b"	5
+P	138	"!8<i4bXi8i8"	1,2,3	01000000020000000300000000000000
+S	139	"!8<i4bXi8i8"	16
+P	140	"!16<i8b"	1,2	010000000000000002
+S	141	"!16<i8b"	9
+P	142	"i1"	200	ERR
+PMSG	bad argument #2 to 'string.pack' (integer overflow)
+S	144	"i1"	1
+P	145	"I1"	-1	ERR
+PMSG	bad argument #2 to 'string.pack' (unsigned overflow)
+S	147	"I1"	1
+P	148	"c3"	"abcd"	ERR
+PMSG	bad argument #2 to 'string.pack' (string longer than given size)
+S	150	"c3"	3
+P	151	"z"	"a\0b"	ERR
+PMSG	bad argument #2 to 'string.pack' (string contains zeros)
+S	153	"z"	ERR
+SMSG	bad argument #1 to 'string.packsize' (variable-length format)
+P	155	"i17"	1	ERR
+PMSG	integral size (17) out of limits [1,16]
+S	157	"i17"	ERR
+SMSG	integral size (17) out of limits [1,16]
+P	159	"c"	"x"	ERR
+PMSG	missing size for format option 'c'
+S	161	"c"	ERR
+SMSG	missing size for format option 'c'
+P	163	"q"	1	ERR
+PMSG	invalid format option 'q'
+S	165	"q"	ERR
+SMSG	invalid format option 'q'
+P	167	"Xc3"	"a"	ERR
+PMSG	bad argument #1 to 'string.pack' (invalid next option for option 'X')
+S	169	"Xc3"	ERR
+SMSG	bad argument #1 to 'string.packsize' (invalid next option for option 'X')
+P	171	"X"	1	ERR
+PMSG	bad argument #1 to 'string.pack' (invalid next option for option 'X')
+S	173	"X"	ERR
+SMSG	bad argument #1 to 'string.packsize' (invalid next option for option 'X')
+P	175	"!3i4"	1	ERR
+PMSG	bad argument #1 to 'string.pack' (format asks for alignment not power of 2)
+S	177	"!3i4"	ERR
+SMSG	bad argument #1 to 'string.packsize' (format asks for alignment not power of 2)
+P	179	"i4"		ERR
+PMSG	bad argument #2 to 'string.pack' (number expected, got nil)
+S	181	"i4"	4
+P	182	"!0i4"	1	ERR
+PMSG	integral size (0) out of limits [1,16]
+S	184	"!0i4"	ERR
+SMSG	integral size (0) out of limits [1,16]

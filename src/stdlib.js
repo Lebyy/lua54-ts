@@ -328,6 +328,230 @@ export function installStringLibrary(vm) {
     return multi(out, BigInt(count));
   });
 
+  // ---- string.pack / string.packsize (PUC Lua 5.4 semantics) ----
+  const packBadArgX = (isPacksize, msg = "invalid next option for option 'X'") => {
+    throw argError(1, isPacksize ? 'string.packsize' : 'string.pack', msg);
+  };
+  const packBadArg = (n, msg) => {
+    throw argError(n, 'string.pack', msg);
+  };
+  const packParse = (st, msg, isPacksize) => {
+    throw new LuaRuntimeError(msg);
+  };
+  const toByteList = (s) => {
+    const out = [];
+    for (let i = 0; i < s.length; i++) out.push(s.charCodeAt(i) & 0xff);
+    return out;
+  };
+  const fromByteList = (arr) => {
+    let s = '';
+    for (const b of arr) s += String.fromCharCode(b & 0xff);
+    return s;
+  };
+  const packReadNum = (st, df) => {
+    let a = 0;
+    let any = false;
+    while (st.i < st.s.length) {
+      const c = st.s.charCodeAt(st.i);
+      if (c < 48 || c > 57) break;
+      a = a * 10 + (c - 48);
+      st.i++;
+      any = true;
+    }
+    return any ? a : df;
+  };
+  const PACK_NATIVE_LITTLE = true;
+  const PACK_MAXINTSIZE = 16;
+  const packNumLimit = (st, df, isPacksize) => {
+    const sz = packReadNum(st, df);
+    if (sz <= 0 || sz > PACK_MAXINTSIZE) packParse(st, `integral size (${sz}) out of limits [1,${PACK_MAXINTSIZE}]`, isPacksize);
+    return sz;
+  };
+  const packGetOption = (st, isPacksize) => {
+    const c = st.s[st.i++];
+    switch (c) {
+      case 'b': return { opt: 'int', size: 1 };
+      case 'B': return { opt: 'uint', size: 1 };
+      case 'h': return { opt: 'int', size: 2 };
+      case 'H': return { opt: 'uint', size: 2 };
+      case 'l': case 'j': return { opt: 'int', size: 8 };
+      case 'L': case 'J': case 'T': return { opt: 'uint', size: 8 };
+      case 'f': return { opt: 'float', size: 4 };
+      case 'd': case 'n': return { opt: 'double', size: 8 };
+      case 'i': return { opt: 'int', size: packNumLimit(st, 4, isPacksize) };
+      case 'I': return { opt: 'uint', size: packNumLimit(st, 4, isPacksize) };
+      case 's': return { opt: 'string', size: packNumLimit(st, 8, isPacksize) };
+      case 'c': {
+        const sz = packReadNum(st, -1);
+        if (sz === -1) packParse(st, "missing size for format option 'c'", isPacksize);
+        return { opt: 'char', size: sz };
+      }
+      case 'z': return { opt: 'zstr', size: 0 };
+      case 'x': return { opt: 'padding', size: 1 };
+      case 'X': return { opt: 'paddalign', size: 0 };
+      case ' ': return { opt: 'nop', size: 0 };
+      case '<': st.little = true; return { opt: 'nop', size: 0 };
+      case '>': st.little = false; return { opt: 'nop', size: 0 };
+      case '=': st.little = PACK_NATIVE_LITTLE; return { opt: 'nop', size: 0 };
+      case '!': st.maxalign = packNumLimit(st, 8, isPacksize); return { opt: 'nop', size: 0 };
+      default: packParse(st, `invalid format option '${c}'`, isPacksize);
+    }
+  };
+  const packDetails = (st, totalsize, isPacksize) => {
+    const first = packGetOption(st, isPacksize);
+    let opt = first.opt;
+    let size = first.size;
+    let align = size;
+    if (opt === 'paddalign') {
+      if (st.i >= st.s.length) packBadArgX(isPacksize);
+      const nx = packGetOption(st, isPacksize);
+      if (nx.opt === 'char' || nx.opt === 'nop' || nx.size === 0) packBadArgX(isPacksize);
+      align = nx.size;
+    }
+    let ntoalign = 0;
+    if (align > 1 && opt !== 'char') {
+      if (align > st.maxalign) align = st.maxalign;
+      if (align > 1) {
+        if ((align & (align - 1)) !== 0) packBadArgX(isPacksize, 'format asks for alignment not power of 2');
+        ntoalign = (align - (totalsize % align)) % align;
+      }
+    }
+    return { opt, size, ntoalign };
+  };
+  const packIntChunks = (out, nInput, little, size, neg) => {
+    const mask = (1n << 64n) - 1n;
+    let n = nInput & mask;
+    const bytes = new Array(size).fill(0);
+    for (let i = 0; i < Math.min(size, 8); i++) {
+      bytes[little ? i : size - 1 - i] = Number(n & 0xffn);
+      n >>= 8n;
+    }
+    if (neg && size > 8) {
+      for (let i = 8; i < size; i++) bytes[little ? i : size - 1 - i] = 0xff;
+    }
+    for (const b of bytes) out.push(b);
+  };
+  const packIntegerArg = (args, ai) => {
+    const v = args[ai];
+    if (v === undefined || v === null) packBadArg(ai + 1, 'number expected, got nil');
+    if (typeof v === 'bigint') return v;
+    if (typeof v === 'number') {
+      if (!Number.isInteger(v)) packBadArg(ai + 1, 'number has no integer representation');
+      return BigInt(v);
+    }
+    if (typeof v === 'string') {
+      const t = v.trim();
+      if (/^[-+]?\d+$/.test(t)) return BigInt(t);
+      if (/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t)) {
+        const f = Number(t);
+        if (Number.isInteger(f)) return BigInt(f);
+        packBadArg(ai + 1, 'number has no integer representation');
+      }
+      packBadArg(ai + 1, 'number expected, got string');
+    }
+    packBadArg(ai + 1, `number expected, got ${luaType(v)}`);
+  };
+  const packFloatArg = (args, ai) => {
+    const v = args[ai];
+    if (v === undefined || v === null) packBadArg(ai + 1, 'number expected, got nil');
+    if (typeof v === 'bigint') return Number(v);
+    if (typeof v === 'number') return v;
+    if (typeof v === 'string') {
+      const f = Number(v.trim());
+      if (!Number.isNaN(f)) return f;
+    }
+    packBadArg(ai + 1, `number expected, got ${luaType(v)}`);
+  };
+  const packFloatChunks = (out, v, little, size) => {
+    const dv = new DataView(new ArrayBuffer(8));
+    if (size === 4) {
+      dv.setFloat32(0, v, little);
+      for (let i = 0; i < 4; i++) out.push(dv.getUint8(i));
+    } else {
+      dv.setFloat64(0, v, little);
+      for (let i = 0; i < 8; i++) out.push(dv.getUint8(i));
+    }
+  };
+
+  def('pack', (self, args) => {
+    const fmt = checkString(args, 0, 'pack');
+    const st = { s: fmt, i: 0, little: true, maxalign: 1 };
+    const out = [];
+    let totalsize = 0;
+    let arg = 1;
+    while (st.i < st.s.length) {
+      const d = packDetails(st, totalsize, false);
+      totalsize += d.ntoalign + d.size;
+      for (let k = 0; k < d.ntoalign; k++) out.push(0);
+      if (d.opt === 'nop' || d.opt === 'paddalign') continue;
+      if (d.opt === 'padding') { out.push(0); continue; }
+      const ai = arg;
+      arg++;
+      switch (d.opt) {
+        case 'int': {
+          const n = packIntegerArg(args, ai);
+          if (d.size < 8) {
+            const lim = 1n << BigInt(d.size * 8 - 1);
+            if (n < -lim || n >= lim) packBadArg(ai + 1, 'integer overflow');
+          }
+          packIntChunks(out, n, st.little, d.size, n < 0n);
+          break;
+        }
+        case 'uint': {
+          const n = packIntegerArg(args, ai);
+          const u = n & ((1n << 64n) - 1n);
+          if (d.size < 8 && u >= (1n << BigInt(d.size * 8))) packBadArg(ai + 1, 'unsigned overflow');
+          packIntChunks(out, n, st.little, d.size, false);
+          break;
+        }
+        case 'float':
+          packFloatChunks(out, packFloatArg(args, ai), st.little, 4);
+          break;
+        case 'double':
+          packFloatChunks(out, packFloatArg(args, ai), st.little, 8);
+          break;
+        case 'string': {
+          const s = checkString(args, ai, 'pack');
+          const bytes = toByteList(s);
+          const len = bytes.length;
+          if (d.size < 8 && len >= (2 ** (d.size * 8))) packBadArg(ai + 1, 'string length does not fit in given size');
+          packIntChunks(out, BigInt(len), st.little, d.size, false);
+          for (const b of bytes) out.push(b);
+          break;
+        }
+        case 'zstr': {
+          const s = checkString(args, ai, 'pack');
+          const bytes = toByteList(s);
+          if (bytes.some((b) => b === 0)) packBadArg(ai + 1, 'string contains zeros');
+          for (const b of bytes) out.push(b);
+          out.push(0);
+          break;
+        }
+        case 'char': {
+          const s = checkString(args, ai, 'pack');
+          const bytes = toByteList(s);
+          if (bytes.length > d.size) packBadArg(ai + 1, 'string longer than given size');
+          for (const b of bytes) out.push(b);
+          for (let k = bytes.length; k < d.size; k++) out.push(0);
+          break;
+        }
+      }
+    }
+    return fromByteList(out);
+  });
+
+  def('packsize', (self, args) => {
+    const fmt = checkString(args, 0, 'packsize');
+    const st = { s: fmt, i: 0, little: true, maxalign: 1 };
+    let total = 0;
+    while (st.i < st.s.length) {
+      const d = packDetails(st, total, true);
+      if (d.opt === 'string' || d.opt === 'zstr') throw argError(1, 'string.packsize', 'variable-length format');
+      total += d.ntoalign + d.size;
+    }
+    return BigInt(total);
+  });
+
   vm.globals.entries.set('string', lib);
   return lib;
 }
