@@ -1,0 +1,13 @@
+K	1	compile:assign	OK	s:attempt to assign to const variable 'x'
+K	2	compile:assign-multi	OK	s:attempt to assign to const variable 'a'
+K	3	compile:assign-second	OK	s:attempt to assign to const variable 'b'
+K	4	compile:compound	OK	s:attempt to assign to const variable 'x'
+K	5	compile:in-function	OK	s:attempt to assign to const variable 'x'
+K	6	compile:for-var	OK	s:loaded
+K	7	const:read	OK	42
+K	8	const:loop-read	OK	s:1,2
+K	9	const:close-and-const	OK	s:ok
+K	10	close:chain-errors	OK	s:false|a:b:body
+K	11	close:error-in-close-normal	OK	s:false|closefail
+K	12	close:error-in-close-with-body-error	OK	s:false|closefail
+K	13	close:chain-three	OK	s:false|a

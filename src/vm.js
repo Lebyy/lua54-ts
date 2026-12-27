@@ -259,7 +259,16 @@ export class LuaVM {
         }
         if (v !== null && v !== undefined && v !== false) {
           const h = this.getMeta(v, '__close');
-          if (h) this.callSync(h, [v, null]);
+          if (h) {
+            try { this.callSync(h, [v, null]); } catch (ce) {
+              if (ce instanceof LuaRuntimeError) {
+                // closing with an error: remaining to-be-closed values get the error
+                const msg = this.closeUpToFrame(frame, String(ce.message).replace(/ \(line \d+\)$/, ''));
+                throw new LuaRuntimeError(msg);
+              }
+              throw ce;
+            }
+          }
         }
         break;
       }
@@ -682,7 +691,26 @@ export class LuaVM {
     return formatValue(v);
   }
 
+  closeUpToFrame(frame, errMsg) {
+    let err = errMsg;
+    if (!frame || !frame.tbc) return err;
+    while (frame.tbc.length) {
+      const e = frame.tbc.pop();
+      const v = e.cell ? e.cell.value : null;
+      if (v !== null && v !== undefined && v !== false) {
+        const h = this.getMeta(v, '__close');
+        if (h) {
+          try { this.callSync(h, [v, err]); } catch (ce) {
+            if (ce instanceof LuaRuntimeError) err = String(ce.message).replace(/ \(line \d+\)$/, '');
+          }
+        }
+      }
+    }
+    return err;
+  }
+
   closeUpTo(base, errMsg) {
+    let err = errMsg;
     for (let fi = this.frames.length - 1; fi >= base; fi -= 1) {
       const fr = this.frames[fi];
       if (!fr || !fr.tbc) continue;
@@ -691,10 +719,15 @@ export class LuaVM {
         const v = e.cell ? e.cell.value : null;
         if (v !== null && v !== undefined && v !== false) {
           const h = this.getMeta(v, '__close');
-          if (h) { try { this.callSync(h, [v, errMsg]); } catch (_) { /* close errors ignored on unwind */ } }
+          if (h) {
+            try { this.callSync(h, [v, err]); } catch (ce) {
+              if (ce instanceof LuaRuntimeError) err = String(ce.message).replace(/ \(line \d+\)$/, '');
+            }
+          }
         }
       }
     }
+    return err;
   }
 
   /* ------------------------------------------------------- metamethods */
@@ -986,9 +1019,10 @@ function installBuiltins(vm) {
       return multi(true, value === undefined ? null : value);
     } catch (e) {
       if (e instanceof LuaRuntimeError) {
-        self.closeUpTo(base, String(e.message).replace(/ \(line \d+\)$/, ''));
+        const rawMsg = String(e.message).replace(/ \(line \d+\)$/, '');
+        const chained = self.closeUpTo(base, rawMsg);
         self.frames.length = Math.min(self.frames.length, base);
-        const returned = e.luaValue !== undefined ? e.luaValue : e.message;
+        const returned = chained !== rawMsg ? chained : (e.luaValue !== undefined ? e.luaValue : e.message);
         return multi(false, returned);
       }
       throw e;

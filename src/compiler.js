@@ -37,9 +37,9 @@ class FuncState {
     return slot;
   }
 
-  declareLocal(name) {
+  declareLocal(name, attrib = null) {
     const slot = this.allocSlot(name);
-    this.locals.push({ name, slot, depth: this.depth });
+    this.locals.push({ name, slot, depth: this.depth, attrib });
     return slot;
   }
 
@@ -123,17 +123,20 @@ function resolveGotos(fs) {
 function resolveUpvalue(fs, name) {
   if (!fs.parent) return null;
   const local = fs.parent.findLocal(name);
-  if (local) return fs.addUpvalue(name, { fromLocalSlot: local.slot });
+  if (local) return fs.addUpvalue(name, { fromLocalSlot: local.slot, attrib: local.attrib || null });
   const up = resolveUpvalue(fs.parent, name);
-  if (up !== null) return fs.addUpvalue(name, { fromUpvalue: up });
+  if (up !== null) return fs.addUpvalue(name, { fromUpvalue: up, attrib: fs.parent.proto.upvalues[up] ? fs.parent.proto.upvalues[up].attrib : null });
   return null;
 }
 
 function resolveVar(fs, name) {
   const local = fs.findLocal(name);
-  if (local) return { kind: 'local', slot: local.slot };
+  if (local) return { kind: 'local', slot: local.slot, attrib: local.attrib };
   const up = resolveUpvalue(fs, name);
-  if (up !== null) return { kind: 'upvalue', index: up };
+  if (up !== null) {
+    const desc = fs.proto.upvalues[up];
+    return { kind: 'upvalue', index: up, attrib: desc ? desc.attrib : null };
+  }
   return { kind: 'global' };
 }
 
@@ -245,7 +248,7 @@ function compileStmt(fs, stmt) {
     case 'Local': {
       const temps = evalExprsToTemps(fs, stmt.exprs, stmt.names.length, line);
       for (let i = 0; i < stmt.names.length; i += 1) {
-        const slot = fs.declareLocal(stmt.names[i]);
+        const slot = fs.declareLocal(stmt.names[i], stmt.attribs ? stmt.attribs[i] : null);
         fs.emit('GETLOCAL', temps[i], 0, line);
         fs.emit('SETLOCAL', slot, 0, line);
         if (stmt.attribs && stmt.attribs[i] === 'close') {
@@ -483,9 +486,11 @@ function storeTarget(fs, target, emitValue, line) {
   if (target.type === 'Name') {
     const res = resolveVar(fs, target.name);
     if (res.kind === 'local') {
+      if (res.attrib === 'const') throw new LuaSyntaxError(`attempt to assign to const variable '${target.name}'`, target.line || line);
       emitValue();
       fs.emit('SETLOCAL', res.slot, 0, line);
     } else if (res.kind === 'upvalue') {
+      if (res.attrib === 'const') throw new LuaSyntaxError(`attempt to assign to const variable '${target.name}'`, target.line || line);
       emitValue();
       fs.emit('SETUPVAL', res.index, 0, line);
     } else {
@@ -508,6 +513,8 @@ function storeTarget(fs, target, emitValue, line) {
 function compileFunction(parent, fnNode, nameHint) {
   const fs = new FuncState(parent, fnNode.name || nameHint || null, fnNode.params, fnNode.isVararg);
   compileBlock(fs, fnNode.body.body);
+  for (let i = fs.tbc.length - 1; i >= 0; i -= 1) fs.emit('CLOSE', fs.tbc[i].slot, 0, fnNode.line || 0);
+  fs.tbc = [];
   fs.emit('RET', 0, 0, fnNode.line || 0);
   resolveGotos(fs);
   fs.proto.nslots = Math.max(fs.maxSlot, fs.nextSlot, fnNode.params.length);
