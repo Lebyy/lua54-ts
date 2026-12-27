@@ -396,3 +396,24 @@ s24.run();
 console.log(`tostring(t)    : ${s24.results[0]}`);
 console.log(`arith error    : ${s24.results[1]}`);
 console.log(`compare error  : ${s24.results[2]}`);
+
+rule('slice #25 — to-be-closed variables and __close (PUC Lua 5.4.4)');
+const s25 = createVM(`
+  local log = {}
+  local function mk(name)
+    return setmetatable({}, { __close = function(_, err) log[#log+1] = name .. ":" .. tostring(err) end })
+  end
+  do
+    local a <close> = mk("a")
+    local b <close> = mk("b")
+    log[#log+1] = "body"
+  end
+  local ok, err = pcall(function()
+    local x <close> = mk("x")
+    error("boom", 0)
+  end)
+  return table.concat(log, ","), tostring(ok), err
+`);
+s25.run();
+console.log(`close order     : ${s25.results[0]}`);
+console.log(`on error        : ok=${s25.results[1]}, close saw "${s25.results[2]}"`);

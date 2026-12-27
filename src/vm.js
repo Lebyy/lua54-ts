@@ -62,6 +62,7 @@ export class LuaVM {
     return {
       closure, proto, pc: 0, regs, stack: [], want: 0,
       varargs: args.slice(proto.params.length),
+      tbc: [],
     };
   }
 
@@ -237,6 +238,31 @@ export class LuaVM {
       }
       case 'LOCALNEW': frame.regs[a] = { value: null }; break;
       case 'POP': pop(); break;
+      case 'TBC': {
+        const v = frame.regs[a] ? frame.regs[a].value : null;
+        if (v !== null && v !== undefined && v !== false) {
+          const h = this.getMeta(v, '__close');
+          if (!h) {
+            const nm = frame.proto.slotNames ? frame.proto.slotNames[a] : '?';
+            throw new LuaRuntimeError(`variable '${nm}' got a non-closable value`);
+          }
+        }
+        frame.tbc = frame.tbc || [];
+        frame.tbc.push({ cell: frame.regs[a], slot: a, err: null });
+        break;
+      }
+      case 'CLOSE': {
+        const v = frame.regs[a] ? frame.regs[a].value : null;
+        if (frame.tbc) {
+          const idx = frame.tbc.findIndex((e) => e.slot === a);
+          if (idx >= 0) frame.tbc.splice(idx, 1);
+        }
+        if (v !== null && v !== undefined && v !== false) {
+          const h = this.getMeta(v, '__close');
+          if (h) this.callSync(h, [v, null]);
+        }
+        break;
+      }
       case 'UNM': {
         const v = pop();
         try {
@@ -656,6 +682,21 @@ export class LuaVM {
     return formatValue(v);
   }
 
+  closeUpTo(base, errMsg) {
+    for (let fi = this.frames.length - 1; fi >= base; fi -= 1) {
+      const fr = this.frames[fi];
+      if (!fr || !fr.tbc) continue;
+      while (fr.tbc.length) {
+        const e = fr.tbc.pop();
+        const v = e.cell ? e.cell.value : null;
+        if (v !== null && v !== undefined && v !== false) {
+          const h = this.getMeta(v, '__close');
+          if (h) { try { this.callSync(h, [v, errMsg]); } catch (_) { /* close errors ignored on unwind */ } }
+        }
+      }
+    }
+  }
+
   /* ------------------------------------------------------- metamethods */
 
   getMeta(v, name) {
@@ -945,6 +986,7 @@ function installBuiltins(vm) {
       return multi(true, value === undefined ? null : value);
     } catch (e) {
       if (e instanceof LuaRuntimeError) {
+        self.closeUpTo(base, String(e.message).replace(/ \(line \d+\)$/, ''));
         self.frames.length = Math.min(self.frames.length, base);
         const returned = e.luaValue !== undefined ? e.luaValue : e.message;
         return multi(false, returned);

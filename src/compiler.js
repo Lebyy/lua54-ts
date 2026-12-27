@@ -26,6 +26,7 @@ class FuncState {
     this.maxSlot = 0;
     this.constMap = new Map();
     this.loopStack = [];
+    this.tbc = [];
     for (const p of params) this.declareLocal(p);
   }
 
@@ -73,6 +74,13 @@ class FuncState {
   enterBlock() { this.depth += 1; }
 
   leaveBlock() {
+    const d = this.depth;
+    for (let i = this.tbc.length - 1; i >= 0; i -= 1) {
+      if (this.tbc[i].depth >= d) {
+        this.emit('CLOSE', this.tbc[i].slot, 0, this.tbc[i].line);
+        this.tbc.splice(i, 1);
+      }
+    }
     while (this.locals.length && this.locals[this.locals.length - 1].depth >= this.depth) {
       this.locals.pop();
     }
@@ -240,6 +248,10 @@ function compileStmt(fs, stmt) {
         const slot = fs.declareLocal(stmt.names[i]);
         fs.emit('GETLOCAL', temps[i], 0, line);
         fs.emit('SETLOCAL', slot, 0, line);
+        if (stmt.attribs && stmt.attribs[i] === 'close') {
+          fs.emit('TBC', slot, 0, line);
+          fs.tbc.push({ slot, depth: fs.depth, line });
+        }
       }
       break;
     }
@@ -425,6 +437,10 @@ function compileStmt(fs, stmt) {
       break;
     }
     case 'Return': {
+      for (let i = fs.tbc.length - 1; i >= 0; i -= 1) {
+        fs.emit('CLOSE', fs.tbc[i].slot, 0, line);
+      }
+      fs.tbc = [];
       if (stmt.exprs.length === 0) {
         fs.emit('RET', 0, 0, line);
       } else if (isMultiExpr(stmt.exprs[stmt.exprs.length - 1])) {

@@ -70,11 +70,24 @@ export function parse(source) {
             const func = parseFunctionBody(null, t.line);
             return { type: 'LocalFunction', name, func, line: t.line };
           }
-          const names = [expect('name').value];
-          while (acceptOp(',')) names.push(expect('name').value);
+          const names = [];
+          const attribs = [];
+          const parseName = () => {
+            names.push(expect('name').value);
+            let attrib = null;
+            if (isOp('<')) {
+              next();
+              attrib = expect('name').value;
+              expectOp('>');
+              if (attrib !== 'close' && attrib !== 'const') throw new LuaSyntaxError(`unknown attribute '${attrib}'`, t.line);
+            }
+            attribs.push(attrib);
+          };
+          parseName();
+          while (acceptOp(',')) parseName();
           let exprs = [];
           if (acceptOp('=')) exprs = parseExprList();
-          return { type: 'Local', names, exprs, line: t.line };
+          return { type: 'Local', names, attribs, exprs, line: t.line };
         }
         case 'function': {
           next();

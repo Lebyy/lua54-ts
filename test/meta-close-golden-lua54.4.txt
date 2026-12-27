@@ -1,0 +1,14 @@
+C	1	basic	OK	s:body,x:nil
+C	2	order	OK	s:body,b:nil,a:nil
+C	3	before-return	OK	s:ret|x:nil
+C	4	on-error	OK	s:false|x:/gen.lua:47: boom
+C	5	nested-scope	OK	s:inner,b:nil,outer,a:nil
+C	6	nil-value-ok	OK	s:body
+C	7	false-value-ok	OK	s:ok
+C	8	non-closable-error	ERR	variable 'x' got a non-closable value
+C	9	two-values-close	OK	s:1,2|b:nil,a:nil
+C	10	loop-each-iteration	OK	s:x1:nil,x2:nil,x3:nil
+C	11	close-after-body-error-msg	OK	s:x:/gen.lua:101: boom
+C	12	close-err-arg-on-normal	OK	s:nil
+C	13	close-err-arg-on-error	OK	s:boom
+C	14	close-missing-mm	OK	s:false|variable 'x' got a non-closable value
